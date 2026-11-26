@@ -1,30 +1,22 @@
-
 using UnityEngine;
 using System;
+using System.Collections;
 
 public class PlayerStatus : MonoBehaviour
 {
-    [Header("Máu (Hệ thống 3 Trái Tim)")]
+    [Header("Máu (Hệ thống 3 Trái Tim / HP)")]
     public int maxHealth = 3;
     public float currentHealth = 3f;
     [SerializeField] private float invincibilityDuration = 1.0f;
 
-    [Header("Năng lượng")]
+    [Header("Năng lượng & Tốc độ")]
     public int maxEnergy = 100;
     public int currentEnergy;
-
-    [Header("Sức mạnh")]
-    public int maxStrength = 100;
-    public int currentStrength;
-
-    [Header("Tốc độ")]
     public float speed = 10f;
 
-    [Header("Kinh nghiệm")]
+    [Header("Kinh nghiệm & Cấp độ")]
     public int currentExperience = 0;
     public int experienceToNextLevel = 100;
-
-    [Header("Cấp độ")]
     public int currentLevel = 1;
 
     [Header("Trạng thái")]
@@ -33,59 +25,59 @@ public class PlayerStatus : MonoBehaviour
     private bool isHitInvincible = false;
     private bool isDashInvincible = false;
 
+    // Chỉ số bổ trợ từ Upgrade (Thành viên 2 gọi vào)
+    private float moveSpeedBonusPercent = 0f;
+    private float healthRegenPerSecond = 0f;
+    private float regenTimer = 0f;
+
     public bool IsInvincible
     {
         get => isHitInvincible || isDashInvincible;
         set => isDashInvincible = value;
     }
 
-    // Events để UI và các hệ thống khác theo dõi
+    public float EffectiveSpeed => speed * (1f + moveSpeedBonusPercent);
+
+    // Events kết nối với UI (Thành viên 3) và GameManager (Thành viên 2)
     public event Action<float, float> OnHealthChanged;
-    public event Action<int, int> OnEnergyChanged;
     public event Action<int, int> OnExperienceChanged;
     public event Action<int> OnLevelUp;
-    public event Action OnDied;
+    public event Action OnPlayerDied;
+    public event Action OnDied; // Giữ tương thích ngược cho Audio, HUD, GameOver UI
 
     private void Awake()
     {
-        // Khởi tạo chỉ số ban đầu
         maxHealth = Mathf.Max(1, maxHealth);
-        maxEnergy = Mathf.Max(0, maxEnergy);
-        maxStrength = Mathf.Max(0, maxStrength);
-        speed = Mathf.Max(0f, speed);
-
         currentHealth = maxHealth;
-        currentEnergy = maxEnergy;
-        currentStrength = maxStrength;
-
         currentLevel = Mathf.Max(1, currentLevel);
         experienceToNextLevel = Mathf.Max(1, experienceToNextLevel);
-
-        currentExperience = Mathf.Max(0, currentExperience);
     }
 
-    private void Start()
+    private void Update()
     {
-        Debug.Log("Aiden đã được khởi tạo thành công!");
-    }
+        if (isDead) return;
 
-    // =========================
-    // HỆ THỐNG MÁU (3 TRÁI TIM)
-    // =========================
+        // Hồi máu theo giây từ Upgrade nếu có
+        if (healthRegenPerSecond > 0f && currentHealth < maxHealth)
+        {
+            regenTimer += Time.deltaTime;
+            if (regenTimer >= 1f)
+            {
+                regenTimer = 0f;
+                Heal(healthRegenPerSecond);
+            }
+        }
+    }
 
     public void TakeDamage(int damage)
     {
-        if (isDead || IsInvincible || damage <= 0)
-            return;
+        if (isDead || IsInvincible || damage <= 0) return;
 
-        // Mỗi lần va chạm mất 1 trái tim
         int heartsLost = 1;
         currentHealth -= heartsLost;
         currentHealth = Mathf.Clamp(currentHealth, 0, maxHealth);
 
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
-
-        Debug.Log($"Aiden mất {heartsLost} Trái Tim. Máu còn lại: {currentHealth}/{maxHealth}");
 
         if (currentHealth <= 0)
         {
@@ -93,176 +85,87 @@ public class PlayerStatus : MonoBehaviour
         }
         else
         {
-            // Bật thời gian bất tử ngắn và chớp nháy Sprite
             TriggerInvincibility(invincibilityDuration);
         }
     }
 
-    public void takeDamage(int damage)
+    public void Heal(float amount)
     {
-        TakeDamage(damage);
+        if (isDead || amount <= 0f) return;
+        currentHealth = Mathf.Clamp(currentHealth + amount, 0, maxHealth);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
 
-    public void Heal(int amount)
+    public void GainExperience(int amount)
     {
-        if (isDead || amount <= 0)
-            return;
+        if (isDead || amount <= 0) return;
+        currentExperience += amount;
+        OnExperienceChanged?.Invoke(currentExperience, experienceToNextLevel);
 
-        // Hồi 1 trái tim
-        int heartsGained = 1;
-        currentHealth += heartsGained;
-        currentHealth = Mathf.Clamp(currentHealth, 0, maxHealth);
+        while (currentExperience >= experienceToNextLevel)
+        {
+            LevelUp();
+        }
+    }
 
-        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    private void LevelUp()
+    {
+        currentExperience -= experienceToNextLevel;
+        currentLevel++;
+        experienceToNextLevel = Mathf.RoundToInt(experienceToNextLevel * 1.35f);
 
-        Debug.Log($"Đã hồi phục {heartsGained} Trái Tim. Máu: {currentHealth}/{maxHealth}");
+        OnLevelUp?.Invoke(currentLevel);
+        OnExperienceChanged?.Invoke(currentExperience, experienceToNextLevel);
+    }
+
+    private void Die()
+    {
+        if (isDead) return;
+        isDead = true;
+
+        OnPlayerDied?.Invoke();
+        OnDied?.Invoke();
     }
 
     public void TriggerInvincibility(float duration)
     {
         if (gameObject.activeInHierarchy)
         {
-            StartCoroutine(InvincibilityRoutine(duration));
+            StartCoroutine(HitInvincibilityRoutine(duration));
         }
     }
 
-    private System.Collections.IEnumerator InvincibilityRoutine(float duration)
+    private IEnumerator HitInvincibilityRoutine(float duration)
     {
         isHitInvincible = true;
         SpriteRenderer sr = GetComponent<SpriteRenderer>();
-        Color originalColor = sr != null ? sr.color : Color.white;
 
         float elapsed = 0f;
-        float blinkInterval = 0.1f;
-        bool isDimmed = false;
+        float blinkRate = 0.1f;
 
         while (elapsed < duration)
         {
-            elapsed += blinkInterval;
-            isDimmed = !isDimmed;
-            if (sr != null)
-            {
-                sr.color = isDimmed ? new Color(originalColor.r, originalColor.g, originalColor.b, 0.25f) : originalColor;
-            }
-            yield return new WaitForSeconds(blinkInterval);
+            if (sr != null) sr.enabled = !sr.enabled;
+            yield return new WaitForSeconds(blinkRate);
+            elapsed += blinkRate;
         }
 
-        if (sr != null) sr.color = originalColor;
+        if (sr != null) sr.enabled = true;
         isHitInvincible = false;
     }
 
-    public void Die()
+    // ==========================================
+    // CÁC HÀM NHẬN BUFF TỪ UPGRADE (THÀNH VIÊN 2)
+    // ==========================================
+    public void ApplyStatUpgrade(float speedBonusPercent, int maxHpBonus, float regenRate)
     {
-        if (isDead) return;
-
-        isDead = true;
-        isHitInvincible = false;
-        isDashInvincible = false;
-
-        Debug.Log("Aiden đã chết! GAME OVER");
-
-        OnDied?.Invoke();
-    }
-
-    //Level
-
-    public void GainExperience(int amount)
-    {
-        if (isDead || amount <= 0)
-            return;
-
-        currentExperience += amount;
-
-        Debug.Log("Nhận được " + amount + " EXP.");
-
-        // Hỗ trợ lên nhiều cấp nếu nhận lượng EXP lớn
-        while (currentExperience >= experienceToNextLevel)
+        moveSpeedBonusPercent += speedBonusPercent;
+        if (maxHpBonus > 0)
         {
-            LevelUp();
-
-            if (isDead) return;
+            maxHealth += maxHpBonus;
+            currentHealth += maxHpBonus;
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
         }
-
-        OnExperienceChanged?.Invoke(
-            currentExperience,
-            experienceToNextLevel
-        );
-    }
-
-    public void LevelUp()
-    {
-        if (isDead) return;
-
-        currentExperience -= experienceToNextLevel;
-
-        currentLevel++;
-
-        // Tăng lượng EXP cần thiết cho cấp tiếp theo
-        experienceToNextLevel += 50;
-
-        // Tăng chỉ số nhân vật (Hồi phục toàn bộ trái tim khi lên cấp)
-        currentHealth = maxHealth;
-        maxEnergy += 10;
-        maxStrength += 5;
-
-        // Cập nhật chỉ số hiện tại
-        currentEnergy = maxEnergy;
-        currentStrength = maxStrength;
-
-        // Thông báo cho UI
-        OnHealthChanged?.Invoke(currentHealth, maxHealth);
-        OnEnergyChanged?.Invoke(currentEnergy, maxEnergy);
-
-        OnLevelUp?.Invoke(currentLevel);
-
-        Debug.Log("LEVEL UP! Cấp hiện tại: " + currentLevel);
-    }
-
-    // Năng lượng
-    public void UseEnergy(int amount)
-    {
-        if (isDead || amount <= 0)
-            return;
-
-        if (currentEnergy >= amount)
-        {
-            currentEnergy -= amount;
-
-            OnEnergyChanged?.Invoke(currentEnergy, maxEnergy);
-
-            Debug.Log("Đã sử dụng năng lượng. Energy: "
-                      + currentEnergy);
-        }
-        else
-        {
-            Debug.Log("Không đủ năng lượng!");
-        }
-    }
-    // Hồi phục năng lượng
-    public void RestoreEnergy(int amount)
-    {
-        if (isDead || amount <= 0)
-            return;
-
-        currentEnergy += amount;
-        currentEnergy = Mathf.Clamp(currentEnergy, 0, maxEnergy);
-
-        OnEnergyChanged?.Invoke(currentEnergy, maxEnergy);
-
-        Debug.Log("Đã hồi năng lượng. Energy: " + currentEnergy);
-    }
-    //Khôi phục toàn bộ trạng thái của nhân vật
-    public void RestoreFullStatus()
-    {
-        if (isDead) return;
-
-        currentHealth = maxHealth;
-        currentEnergy = maxEnergy;
-        currentStrength = maxStrength;
-
-        OnHealthChanged?.Invoke(currentHealth, maxHealth);
-        OnEnergyChanged?.Invoke(currentEnergy, maxEnergy);
-
-        Debug.Log("Đã hồi phục toàn bộ trạng thái!");
+        healthRegenPerSecond += regenRate;
     }
 }

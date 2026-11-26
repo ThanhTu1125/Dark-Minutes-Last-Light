@@ -1,27 +1,31 @@
-using UnityEngine;
+using System;
+using System;
 using System.Collections;
+using UnityEngine;
 
 [RequireComponent(typeof(Collider2D))]
 [RequireComponent(typeof(SpriteRenderer))]
-public class EnemyController : MonoBehaviour, IDamageable
+public class EnemyController : MonoBehaviour, IDamageable, IPoolable
 {
-    [Header("Chỉ số Quái vật")]
-    [SerializeField] private float maxHealth = 45f;
-    [SerializeField] private float moveSpeed = 3.2f;
-    [SerializeField] private int touchDamage = 10;
+    [Header("Cấu hình ScriptableObject")]
+    [SerializeField] private EnemyDataSO enemyData;
+
+    [Header("Chỉ số Quái vật (Runtime)")]
+    [SerializeField] private float maxHealth = 30f;
+    [SerializeField] private float moveSpeed = 3.5f;
+    [SerializeField] private int touchDamage = 1;
     [SerializeField] private float damageCooldown = 0.5f;
     [SerializeField] private int expReward = 15;
-    [SerializeField] private float healthDropChance = 0.08f;
+    [SerializeField] private float healthDropChance = 0.05f;
+    [SerializeField] private bool isElite = false;
+    public string enemyName = "Shadow Beast";
 
-    [Header("Thông tin nhận diện")]
-    public string enemyName = "Hắc Thú (Shadow Beast)";
+    [Header("Giới hạn di chuyển")]
+    [SerializeField] private bool clampToArena = false; // Mặc định tắt để hỗ trợ map mở
+    [SerializeField] private Vector2 arenaMin = new Vector2(-20f, -20f);
+    [SerializeField] private Vector2 arenaMax = new Vector2(20f, 20f);
 
     private float currentHealth;
-    [Header("Giới hạn Khu đất (Arena Bounds)")]
-    [SerializeField] private bool clampToArena = true;
-    [SerializeField] private Vector2 arenaMin = new Vector2(-14.3f, -11.3f);
-    [SerializeField] private Vector2 arenaMax = new Vector2(14.3f, 11.3f);
-
     private bool isDead = false;
     private float lastDamageTime = 0f;
 
@@ -30,8 +34,13 @@ public class EnemyController : MonoBehaviour, IDamageable
     private SpriteRenderer spriteRenderer;
     private Color originalColor;
     private Rigidbody2D rb;
+    private Collider2D col;
 
     public bool IsDead => isDead;
+    public bool IsElite => isElite;
+
+    // EVENT KẾT NỐI VỚI THÀNH VIÊN 2 (OBJECT POOL & ESSENCE DROP)
+    public static event Action<Vector3, int, bool> OnEnemyDied;
 
     private void Awake()
     {
@@ -39,12 +48,74 @@ public class EnemyController : MonoBehaviour, IDamageable
         if (spriteRenderer != null) originalColor = spriteRenderer.color;
 
         rb = GetComponent<Rigidbody2D>();
-        currentHealth = maxHealth;
+        col = GetComponent<Collider2D>();
+
+        if (enemyData != null)
+        {
+            ApplyData(enemyData);
+        }
+        else
+        {
+            currentHealth = maxHealth;
+        }
     }
 
     private void Start()
     {
         FindPlayer();
+    }
+
+    public void ApplyData(EnemyDataSO data)
+    {
+        if (data == null) return;
+        enemyData = data;
+        enemyName = data.enemyName;
+        maxHealth = data.maxHealth;
+        currentHealth = data.maxHealth;
+        moveSpeed = data.moveSpeed;
+        touchDamage = data.touchDamage;
+        damageCooldown = data.damageCooldown;
+        expReward = data.expReward;
+        healthDropChance = data.healthDropChance;
+        isElite = data.isElite;
+
+        if (spriteRenderer != null)
+        {
+            if (data.defaultSprite != null) spriteRenderer.sprite = data.defaultSprite;
+            spriteRenderer.color = data.tintColor;
+            originalColor = data.tintColor;
+        }
+
+        transform.localScale = data.scale;
+    }
+
+    public void SetStats(float hp, float speed, int damage, int exp, string name)
+    {
+        maxHealth = hp;
+        currentHealth = hp;
+        moveSpeed = speed;
+        touchDamage = damage;
+        expReward = exp;
+        enemyName = name;
+    }
+
+    public void OnSpawnFromPool()
+    {
+        isDead = false;
+        currentHealth = maxHealth;
+        lastDamageTime = 0f;
+
+        if (col != null) col.enabled = true;
+        if (spriteRenderer != null) spriteRenderer.color = originalColor;
+
+        FindPlayer();
+    }
+
+    public void OnReturnToPool()
+    {
+        isDead = true;
+        if (col != null) col.enabled = false;
+        gameObject.SetActive(false);
     }
 
     private void FindPlayer()
@@ -70,7 +141,11 @@ public class EnemyController : MonoBehaviour, IDamageable
             return;
         }
 
-        // Đuổi theo người chơi
+        MoveTowardsPlayer();
+    }
+
+    private void MoveTowardsPlayer()
+    {
         Vector2 dir = (targetPlayer.position - transform.position);
         if (dir.sqrMagnitude > 0.01f)
         {
@@ -81,7 +156,6 @@ public class EnemyController : MonoBehaviour, IDamageable
             RaycastHit2D hit = Physics2D.CircleCast(transform.position, 0.22f, moveDir, stepDistance);
             if (hit.collider != null && !hit.collider.isTrigger && hit.collider.CompareTag("Obstacle"))
             {
-                // Trượt mượt mà theo tiếp tuyến của vật cản thay vì đâm xuyên qua
                 Vector2 normal = hit.normal;
                 Vector2 slideDir = new Vector2(-normal.y, normal.x);
                 if (Vector2.Dot(slideDir, moveDir) < 0f) slideDir = -slideDir;
@@ -93,14 +167,13 @@ public class EnemyController : MonoBehaviour, IDamageable
                 transform.position += (Vector3)(moveDir * stepDistance);
             }
 
-            // Quay mặt quái theo hướng di chuyển
+            // Lật mặt quái theo hướng di chuyển
             if (spriteRenderer != null && Mathf.Abs(moveDir.x) > 0.05f)
             {
                 spriteRenderer.flipX = (moveDir.x < 0f);
             }
         }
 
-        // Giới hạn quái vật nghiêm ngặt trong khu đất
         if (clampToArena)
         {
             Vector3 pos = transform.position;
@@ -136,14 +209,13 @@ public class EnemyController : MonoBehaviour, IDamageable
 
         currentHealth -= damage.Amount;
 
-        // Hiệu ứng chớp đỏ khi trúng đạn
         StopAllCoroutines();
         StartCoroutine(FlashRed());
 
         // Đẩy lùi (Knockback)
         if (damage.Knockback > 0f)
         {
-            transform.position += (Vector3)(damage.KnockbackDirection * (damage.Knockback * 0.08f));
+            transform.position += (Vector3)(damage.KnockbackDirection * (damage.Knockback * 0.06f));
         }
 
         if (currentHealth <= 0f)
@@ -169,68 +241,10 @@ public class EnemyController : MonoBehaviour, IDamageable
 
         GameSessionData.EnemiesKilled++;
 
-        // Rơi hạt ngọc kinh nghiệm
-        DropExperience();
+        // BẮN SỰ KIỆN ĐỂ THÀNH VIÊN 2 (OBJECT POOL) SINH ESSENCE/ITEM
+        OnEnemyDied?.Invoke(transform.position, expReward, isElite);
 
-        // Tỷ lệ nhỏ rơi bình máu
-        if (Random.value < healthDropChance)
-        {
-            DropHealth();
-        }
-
-        Destroy(gameObject);
-    }
-
-    private void DropExperience()
-    {
-        GameObject xpGo = new GameObject("ExpDrop_" + enemyName);
-        xpGo.transform.position = transform.position;
-        xpGo.transform.localScale = new Vector3(2.5f, 2.5f, 1f);
-
-        CircleCollider2D col = xpGo.AddComponent<CircleCollider2D>();
-        col.isTrigger = true;
-        col.radius = 0.35f;
-
-        SpriteRenderer sr = xpGo.AddComponent<SpriteRenderer>();
-        sr.color = new Color(0.2f, 1f, 0.6f, 1f);
-        sr.sortingOrder = 9;
-
-        // Gán sprite hạt ngọc
-        Sprite gemSprite = Resources.Load<Sprite>("item_outdated22");
-        if (gemSprite != null) sr.sprite = gemSprite;
-
-        ExperiencePickup expPickup = xpGo.AddComponent<ExperiencePickup>();
-        expPickup.customExpAmount = expReward;
-    }
-
-    private void DropHealth()
-    {
-        GameObject hpGo = new GameObject("HealthDrop");
-        hpGo.transform.position = transform.position + new Vector3(0.3f, 0f, 0f);
-        hpGo.transform.localScale = new Vector3(2.5f, 2.5f, 1f);
-
-        CircleCollider2D col = hpGo.AddComponent<CircleCollider2D>();
-        col.isTrigger = true;
-        col.radius = 0.35f;
-
-        SpriteRenderer sr = hpGo.AddComponent<SpriteRenderer>();
-        sr.color = new Color(1f, 0.35f, 0.35f, 1f);
-        sr.sortingOrder = 9;
-
-        Sprite hpSprite = Resources.Load<Sprite>("item_outdated14");
-        if (hpSprite != null) sr.sprite = hpSprite;
-
-        HealthPickup hpPickup = hpGo.AddComponent<HealthPickup>();
-        hpPickup.customHealAmount = 1;
-    }
-
-    public void SetStats(float hp, float speed, int damage, int exp, string name)
-    {
-        maxHealth = hp;
-        currentHealth = hp;
-        moveSpeed = speed;
-        touchDamage = damage;
-        expReward = exp;
-        enemyName = name;
+        // Trả quái về Object Pool
+        OnReturnToPool();
     }
 }

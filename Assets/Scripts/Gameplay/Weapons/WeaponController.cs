@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,7 +13,7 @@ public class WeaponController : MonoBehaviour
         public Sprite bulletSprite;
         public Color bulletColor = Color.white;
         public float damage = 25f;
-        public float fireRate = 0.3f;        // Giây giữa các lần tấn công
+        public float fireRate = 0.3f;
         public float bulletSpeed = 16f;
         public float knockback = 4f;
         public int pierceCount = 1;
@@ -22,52 +23,14 @@ public class WeaponController : MonoBehaviour
         public Vector3 weaponScale = new Vector3(1f, 1f, 1f);
     }
 
-    [Header("Cấu hình 3 Vũ Khí")]
-    public WeaponData bladeConfig = new WeaponData
-    {
-        weaponType = WeaponType.Blade,
-        weaponName = "Kiếm Ánh Sáng (Eclipse Blade)",
-        damage = 25f,
-        fireRate = 0.28f,
-        bulletSpeed = 18f,
-        knockback = 4f,
-        pierceCount = 2,
-        damageType = DamageType.Physical,
-        bulletColor = new Color(0.35f, 0.95f, 1f, 1f),
-        weaponOffset = new Vector3(0.08f, 0f, 0f),
-        weaponScale = new Vector3(1f, 1f, 1f)
-    };
+    [Header("Cấu hình tương thích ngược (Legacy HUD Builder)")]
+    public WeaponData bladeConfig = new WeaponData();
+    public WeaponData axeConfig = new WeaponData();
+    public WeaponData staffConfig = new WeaponData();
 
-    public WeaponData axeConfig = new WeaponData
-    {
-        weaponType = WeaponType.Axe,
-        weaponName = "Rìu Huyết Thần (Crimson Cleaver)",
-        damage = 55f,
-        fireRate = 0.65f,
-        bulletSpeed = 13f,
-        knockback = 8f,
-        pierceCount = 3,
-        damageType = DamageType.Physical,
-        spinBullet = true,
-        bulletColor = new Color(1f, 0.3f, 0.3f, 1f),
-        weaponOffset = new Vector3(0.08f, 0f, 0f),
-        weaponScale = new Vector3(1.1f, 1.1f, 1f)
-    };
-
-    public WeaponData staffConfig = new WeaponData
-    {
-        weaponType = WeaponType.Staff,
-        weaponName = "Trượng Ma Năng (Void Scepter)",
-        damage = 35f,
-        fireRate = 0.42f,
-        bulletSpeed = 15f,
-        knockback = 5f,
-        pierceCount = 1,
-        damageType = DamageType.Magic,
-        bulletColor = new Color(0.85f, 0.35f, 1f, 1f),
-        weaponOffset = new Vector3(0.08f, 0f, 0f),
-        weaponScale = new Vector3(1f, 1f, 1f)
-    };
+    [Header("Danh mục Vũ khí (ScriptableObject)")]
+    [SerializeField] private List<WeaponDataSO> availableWeapons = new List<WeaponDataSO>();
+    [SerializeField] private WeaponDataSO currentWeaponData;
 
     [Header("Tham chiếu Component")]
     [SerializeField] private Transform weaponPivot;
@@ -81,64 +44,35 @@ public class WeaponController : MonoBehaviour
     [SerializeField] private float recoilDistance = 0.03f;
     [SerializeField] private float recoilRecoverSpeed = 16f;
 
-    private WeaponData currentWeapon;
+    // Chỉ số bổ trợ từ Upgrade (Thành viên 2 gọi vào)
+    private float bonusDamage = 0f;
+    private float bonusDamagePercent = 0f;
+    private float cooldownReductionPercent = 0f;
+    private int extraPierce = 0;
+    private float bonusProjectileSpeed = 0f;
+    private int extraProjectiles = 0;
+
     private float fireTimer = 0f;
     private Vector2 aimDirection = Vector2.right;
     private Vector3 initialHolderLocalPos;
 
-    // Các biến chỉ số cộng thêm từ nâng cấp (Upgrade buffs)
-    private float bonusDamage = 0f;
-    private float cooldownReductionPercent = 0f;
-    private int extraPierce = 0;
-    private float bonusProjectileSpeed = 0f;
-
     public Vector2 AimDirection => aimDirection;
-    public WeaponData CurrentWeapon => currentWeapon;
+    public WeaponDataSO CurrentWeapon => currentWeaponData;
 
     public void SetComponents(
         Transform pivot,
         Transform holder,
         SpriteRenderer weaponSr,
-        Transform muzzle,
+        Transform fp,
         SpriteRenderer playerSr,
         GameObject bullet)
     {
         weaponPivot = pivot;
         weaponHolder = holder;
         weaponSpriteRenderer = weaponSr;
-        firePoint = muzzle;
+        firePoint = fp;
         playerSpriteRenderer = playerSr;
         bulletPrefab = bullet;
-    }
-
-    private void Awake()
-    {
-        if (weaponPivot == null)
-        {
-            Transform foundPivot = transform.Find("WeaponPivot");
-            if (foundPivot != null) weaponPivot = foundPivot;
-            else weaponPivot = transform;
-        }
-
-        if (weaponHolder == null && weaponPivot != null)
-        {
-            weaponHolder = weaponPivot.Find("WeaponHolder");
-        }
-
-        if (weaponSpriteRenderer == null && weaponHolder != null)
-        {
-            weaponSpriteRenderer = weaponHolder.GetComponent<SpriteRenderer>();
-        }
-
-        if (firePoint == null && weaponHolder != null)
-        {
-            firePoint = weaponHolder.Find("FirePoint");
-        }
-
-        if (playerSpriteRenderer == null)
-        {
-            playerSpriteRenderer = GetComponentInParent<SpriteRenderer>();
-        }
 
         if (weaponHolder != null)
         {
@@ -146,231 +80,252 @@ public class WeaponController : MonoBehaviour
         }
     }
 
-    private void Start()
+    private void Awake()
     {
-        if (playerSpriteRenderer == null)
+        AutoWireMissingReferences();
+        if (weaponHolder != null)
         {
-            playerSpriteRenderer = GetComponentInParent<SpriteRenderer>();
+            initialHolderLocalPos = weaponHolder.localPosition;
         }
 
-        // Đảm bảo nhân vật luôn có sortingOrder >= 10 để nổi trên mặt đất (Ground = 0)
-        if (playerSpriteRenderer != null && playerSpriteRenderer.sortingOrder < 10)
+        // Mặc định tạo dữ liệu dự phòng nếu chưa gắn SO
+        if (currentWeaponData == null)
         {
-            playerSpriteRenderer.sortingOrder = 10;
+            CreateDefaultPistolData();
         }
-
-        // Tự động nạp loại vũ khí người chơi đã chọn tại Hub
-        ApplyWeapon(GameSessionData.SelectedWeapon);
     }
 
-    public void ApplyWeapon(WeaponType type)
+    private void Start()
     {
-        switch (type)
-        {
-            case WeaponType.Blade:
-                currentWeapon = bladeConfig;
-                break;
-            case WeaponType.Axe:
-                currentWeapon = axeConfig;
-                break;
-            case WeaponType.Staff:
-                currentWeapon = staffConfig;
-                break;
-            default:
-                currentWeapon = bladeConfig;
-                break;
-        }
-
-        if (currentWeapon != null && weaponSpriteRenderer != null)
-        {
-            if (currentWeapon.weaponSprite != null)
-            {
-                weaponSpriteRenderer.sprite = currentWeapon.weaponSprite;
-            }
-
-            if (weaponHolder != null)
-            {
-                weaponHolder.localPosition = currentWeapon.weaponOffset;
-                weaponHolder.localScale = currentWeapon.weaponScale;
-                initialHolderLocalPos = currentWeapon.weaponOffset;
-            }
-        }
+        ApplyCurrentWeaponVisuals();
     }
 
     private void Update()
     {
-        // Khi game đang tạm dừng (ví dụ: đang mở Màn hình Nâng Cấp), không ngắm và không bắn đạn
         if (Time.timeScale <= 0.001f) return;
 
-        UpdateAiming();
-        UpdateShooting();
-        UpdateRecoil();
+        HandleAiming();
+        HandleAutoFire();
+        RecoverRecoil();
     }
 
-    private void UpdateAiming()
+    private void HandleAiming()
     {
-        Camera cam = Camera.main;
-        if (cam == null) return;
-
-        // 1. Ngắm theo Con trỏ chuột (Mouse Aim)
+        Vector2 mouseScreenPos = Vector2.zero;
         if (Mouse.current != null)
         {
-            Vector2 mouseScreen = Mouse.current.position.ReadValue();
-            Vector3 mouseWorld = cam.ScreenToWorldPoint(new Vector3(mouseScreen.x, mouseScreen.y, -cam.transform.position.z));
-            mouseWorld.z = 0f;
-
-            Vector2 dir = (mouseWorld - weaponPivot.position);
-            if (dir.sqrMagnitude > 0.0001f)
-            {
-                aimDirection = dir.normalized;
-            }
+            mouseScreenPos = Mouse.current.position.ReadValue();
         }
 
-        // 2. Hỗ trợ Gamepad Cần gạt phải nếu có
-        if (Gamepad.current != null)
+        Camera mainCam = Camera.main;
+        if (mainCam == null) return;
+
+        Vector3 mouseWorldPos = mainCam.ScreenToWorldPoint(new Vector3(mouseScreenPos.x, mouseScreenPos.y, 0f));
+        Vector3 originPos = weaponPivot != null ? weaponPivot.position : transform.position;
+
+        aimDirection = (mouseWorldPos - originPos);
+        if (aimDirection.sqrMagnitude > 0.001f)
         {
-            Vector2 rightStick = Gamepad.current.rightStick.ReadValue();
-            if (rightStick.sqrMagnitude > 0.09f)
-            {
-                aimDirection = rightStick.normalized;
-            }
+            aimDirection.Normalize();
+        }
+        else
+        {
+            aimDirection = Vector2.right;
         }
 
-        // 3. Xoay WeaponPivot 360 độ theo hướng ngắm
-        float angle = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg;
-        weaponPivot.rotation = Quaternion.Euler(0f, 0f, angle);
-
-        // 4. Căn chỉnh vũ khí dính sát vào tay nhân vật và ngắm đúng đầu mũi
-        if (weaponHolder != null && currentWeapon != null)
+        if (weaponPivot != null)
         {
-            if (aimDirection.x < 0f)
-            {
-                // Ngắm sang trái: lật trục Y và xoay bù +45 độ để lưỡi kiếm chỉ thẳng tâm ngắm
-                weaponHolder.localScale = new Vector3(currentWeapon.weaponScale.x, -currentWeapon.weaponScale.y, currentWeapon.weaponScale.z);
-                weaponHolder.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            }
-            else
-            {
-                // Ngắm sang phải: giữ nguyên trục Y và xoay -45 độ để lưỡi kiếm chỉ thẳng tâm ngắm
-                weaponHolder.localScale = currentWeapon.weaponScale;
-                weaponHolder.localRotation = Quaternion.Euler(0f, 0f, -45f);
-            }
-        }
+            float angle = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg;
+            weaponPivot.rotation = Quaternion.Euler(0f, 0f, angle);
 
-        // 5. Luôn giữ vũ khí hiển thị trên cùng (Sorting Order), không bao giờ bị ẩn sau map hay nhân vật
-        if (weaponSpriteRenderer != null)
-        {
-            weaponSpriteRenderer.flipY = false;
-            int baseOrder = (playerSpriteRenderer != null) ? Mathf.Max(10, playerSpriteRenderer.sortingOrder) : 10;
-            weaponSpriteRenderer.sortingOrder = baseOrder + 1;
+            // Lật mặt súng và nhân vật theo hướng chuột
+            bool isFacingLeft = (aimDirection.x < 0f);
+            if (weaponHolder != null)
+            {
+                weaponHolder.localScale = new Vector3(
+                    currentWeaponData != null ? currentWeaponData.weaponScale.x : 1f,
+                    (isFacingLeft ? -1f : 1f) * (currentWeaponData != null ? currentWeaponData.weaponScale.y : 1f),
+                    1f
+                );
+            }
+
             if (playerSpriteRenderer != null)
             {
-                weaponSpriteRenderer.sortingLayerID = playerSpriteRenderer.sortingLayerID;
+                playerSpriteRenderer.flipX = isFacingLeft;
             }
         }
     }
 
-    private void UpdateShooting()
+    private void HandleAutoFire()
     {
-        fireTimer += Time.deltaTime;
+        fireTimer -= Time.deltaTime;
 
-        if (currentWeapon == null) return;
-
-        bool fireInput = false;
-
-        // Bấm hoặc giữ Chuột trái để bắn / vung vũ khí
+        // Giữ chuột trái để Auto-fire theo GDD
+        bool isFiring = false;
         if (Mouse.current != null && Mouse.current.leftButton.isPressed)
         {
-            fireInput = true;
+            isFiring = true;
+        }
+        else if (Gamepad.current != null && Gamepad.current.rightTrigger.isPressed)
+        {
+            isFiring = true;
         }
 
-        // Cò phải Gamepad (Right Trigger)
-        if (Gamepad.current != null && Gamepad.current.rightTrigger.isPressed)
+        if (isFiring && fireTimer <= 0f)
         {
-            fireInput = true;
-        }
-
-        // Phím nóng J hoặc K trên bàn phím
-        if (Keyboard.current != null && (Keyboard.current.jKey.isPressed || Keyboard.current.kKey.isPressed))
-        {
-            fireInput = true;
-        }
-
-        float effectiveCooldown = Mathf.Max(0.08f, currentWeapon.fireRate * (1f - cooldownReductionPercent));
-
-        if (fireInput && fireTimer >= effectiveCooldown)
-        {
-            fireTimer = 0f;
-            Fire();
+            Shoot();
+            float baseInterval = currentWeaponData != null ? currentWeaponData.fireRate : 0.35f;
+            float actualInterval = Mathf.Max(0.05f, baseInterval * (1f - cooldownReductionPercent));
+            fireTimer = actualInterval;
         }
     }
 
-    private void Fire()
+    private void Shoot()
     {
-        if (bulletPrefab == null) return;
+        if (currentWeaponData == null) return;
 
-        Vector3 spawnPos = (firePoint != null)
-            ? firePoint.position
-            : weaponPivot.position + (Vector3)(aimDirection * 0.4f);
+        Transform spawnPoint = firePoint != null ? firePoint : (weaponPivot != null ? weaponPivot : transform);
+        int totalProjectiles = Mathf.Max(1, currentWeaponData.projectileCount + extraProjectiles);
+        float spread = currentWeaponData.spreadAngle;
 
-        GameObject bulletGo = Instantiate(bulletPrefab, spawnPos, Quaternion.identity);
+        float startAngle = -spread * 0.5f;
+        float angleStep = totalProjectiles > 1 ? (spread / (totalProjectiles - 1)) : 0f;
 
-        // Cài đặt Sprite và màu sắc cho viên đạn
-        SpriteRenderer bulletSr = bulletGo.GetComponent<SpriteRenderer>();
-        if (bulletSr != null)
+        float baseDmg = (currentWeaponData.damage + bonusDamage) * (1f + bonusDamagePercent);
+        float actualSpeed = currentWeaponData.bulletSpeed + bonusProjectileSpeed;
+        int actualPierce = currentWeaponData.pierceCount + extraPierce;
+
+        for (int i = 0; i < totalProjectiles; i++)
         {
-            if (currentWeapon.bulletSprite != null)
-            {
-                bulletSr.sprite = currentWeapon.bulletSprite;
-            }
-            bulletSr.color = currentWeapon.bulletColor;
+            float currentAngleOffset = totalProjectiles > 1 ? (startAngle + i * angleStep) : 0f;
+            Vector2 shotDir = Quaternion.Euler(0f, 0f, currentAngleOffset) * aimDirection;
 
-            if (playerSpriteRenderer != null)
-            {
-                bulletSr.sortingLayerID = playerSpriteRenderer.sortingLayerID;
-                bulletSr.sortingOrder = playerSpriteRenderer.sortingOrder + 2;
-            }
+            SpawnSingleBullet(spawnPoint.position, shotDir, baseDmg, actualSpeed, actualPierce);
         }
 
-        // Khởi tạo đạn
-        Projectile proj = bulletGo.GetComponent<Projectile>();
-        if (proj == null) proj = bulletGo.AddComponent<Projectile>();
-
-        float finalDamage = currentWeapon.damage + bonusDamage;
-        float finalSpeed = currentWeapon.bulletSpeed + bonusProjectileSpeed;
-        int finalPierce = currentWeapon.pierceCount + extraPierce;
-
-        proj.Initialize(
-            aimDirection,
-            finalDamage,
-            finalSpeed,
-            currentWeapon.knockback,
-            finalPierce,
-            currentWeapon.damageType,
-            transform.root.gameObject
-        );
-        proj.spinInFlight = currentWeapon.spinBullet;
-
-        // Hiệu ứng giật lùi vũ khí
+        // Hiệu ứng giật lùi (Recoil)
         if (weaponHolder != null)
         {
             weaponHolder.localPosition = initialHolderLocalPos - new Vector3(recoilDistance, 0f, 0f);
         }
+
+        // Phát âm thanh bắn nếu có
+        if (currentWeaponData.shootSound != null)
+        {
+            AudioSource.PlayClipAtPoint(currentWeaponData.shootSound, spawnPoint.position, 0.7f);
+        }
     }
 
-    private void UpdateRecoil()
+    private void SpawnSingleBullet(Vector3 position, Vector2 direction, float dmg, float spd, int pierce)
+    {
+        GameObject bulletGo = null;
+
+        // Ưu tiên instantiate hoặc lấy từ Pool nếu đã thiết lập
+        if (bulletPrefab != null)
+        {
+            bulletGo = Instantiate(bulletPrefab, position, Quaternion.identity);
+        }
+        else
+        {
+            bulletGo = CreateDefaultBulletObject(position);
+        }
+
+        if (bulletGo == null) return;
+
+        Projectile proj = bulletGo.GetComponent<Projectile>();
+        if (proj == null)
+        {
+            proj = bulletGo.AddComponent<Projectile>();
+        }
+
+        proj.spinInFlight = currentWeaponData.spinBullet;
+        proj.Initialize(
+            direction,
+            dmg,
+            spd,
+            currentWeaponData.knockback,
+            pierce,
+            currentWeaponData.damageType,
+            gameObject,
+            currentWeaponData.range
+        );
+    }
+
+    private GameObject CreateDefaultBulletObject(Vector3 position)
+    {
+        GameObject go = new GameObject("Projectile_Default");
+        go.transform.position = position;
+        go.transform.localScale = new Vector3(1.2f, 1.2f, 1f);
+
+        CircleCollider2D col = go.AddComponent<CircleCollider2D>();
+        col.isTrigger = true;
+        col.radius = 0.15f;
+
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sortingOrder = 10;
+        if (currentWeaponData != null && currentWeaponData.bulletSprite != null)
+        {
+            sr.sprite = currentWeaponData.bulletSprite;
+            sr.color = currentWeaponData.bulletColor;
+        }
+        else
+        {
+            sr.color = Color.yellow;
+        }
+
+        return go;
+    }
+
+    private void RecoverRecoil()
     {
         if (weaponHolder != null)
         {
             weaponHolder.localPosition = Vector3.Lerp(
                 weaponHolder.localPosition,
                 initialHolderLocalPos,
-                Time.deltaTime * recoilRecoverSpeed
+                recoilRecoverSpeed * Time.deltaTime
             );
         }
     }
 
-    // Các hàm hỗ trợ cho Màn hình Nâng Cấp (Level Up Upgrades)
+    public void SwitchWeapon(WeaponDataSO newWeapon)
+    {
+        if (newWeapon == null) return;
+        currentWeaponData = newWeapon;
+        ApplyCurrentWeaponVisuals();
+    }
+
+    public void ApplyWeapon(WeaponType type)
+    {
+        if (currentWeaponData == null)
+        {
+            CreateDefaultPistolData();
+        }
+    }
+
+    private void ApplyCurrentWeaponVisuals()
+    {
+        if (currentWeaponData == null) return;
+
+        if (weaponSpriteRenderer != null)
+        {
+            if (currentWeaponData.weaponSprite != null)
+            {
+                weaponSpriteRenderer.sprite = currentWeaponData.weaponSprite;
+                weaponSpriteRenderer.enabled = true;
+            }
+        }
+
+        if (weaponHolder != null)
+        {
+            weaponHolder.localPosition = currentWeaponData.weaponOffset;
+            initialHolderLocalPos = currentWeaponData.weaponOffset;
+        }
+    }
+
+    // ==========================================
+    // CÁC HÀM KẾT NỐI VỚI HỆ THỐNG UPGRADE (TV2)
+    // ==========================================
     public void AddDamage(float amount)
     {
         bonusDamage += amount;
@@ -389,5 +344,64 @@ public class WeaponController : MonoBehaviour
     public void AddProjectileSpeed(float amount)
     {
         bonusProjectileSpeed += amount;
+    }
+
+    public void ApplyWeaponUpgrade(
+        float addDamagePercent,
+        float addCooldownReductionPercent,
+        int addPierce,
+        int addExtraProjectiles,
+        float addSpeed)
+    {
+        bonusDamagePercent += addDamagePercent;
+        cooldownReductionPercent = Mathf.Clamp(cooldownReductionPercent + addCooldownReductionPercent, 0f, 0.75f);
+        extraPierce += addPierce;
+        extraProjectiles += addExtraProjectiles;
+        bonusProjectileSpeed += addSpeed;
+    }
+
+    private void CreateDefaultPistolData()
+    {
+        currentWeaponData = ScriptableObject.CreateInstance<WeaponDataSO>();
+        currentWeaponData.weaponType = WeaponType.Pistol;
+        currentWeaponData.weaponName = "Pistol";
+        currentWeaponData.damage = 10f;
+        currentWeaponData.fireRate = 0.35f;
+        currentWeaponData.bulletSpeed = 16f;
+        currentWeaponData.range = 14f;
+        currentWeaponData.knockback = 4f;
+        currentWeaponData.pierceCount = 1;
+        currentWeaponData.projectileCount = 1;
+    }
+
+    private void AutoWireMissingReferences()
+    {
+        if (weaponPivot == null)
+        {
+            Transform found = transform.Find("WeaponPivot");
+            if (found != null) weaponPivot = found;
+        }
+
+        if (weaponHolder == null && weaponPivot != null)
+        {
+            Transform found = weaponPivot.Find("WeaponHolder");
+            if (found != null) weaponHolder = found;
+        }
+
+        if (weaponSpriteRenderer == null && weaponHolder != null)
+        {
+            weaponSpriteRenderer = weaponHolder.GetComponent<SpriteRenderer>();
+        }
+
+        if (firePoint == null && weaponHolder != null)
+        {
+            Transform found = weaponHolder.Find("FirePoint");
+            if (found != null) firePoint = found;
+        }
+
+        if (playerSpriteRenderer == null)
+        {
+            playerSpriteRenderer = GetComponent<SpriteRenderer>();
+        }
     }
 }

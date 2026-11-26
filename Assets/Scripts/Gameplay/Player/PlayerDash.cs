@@ -7,15 +7,19 @@ using System.Collections;
 [RequireComponent(typeof(PlayerStatus))]
 public class PlayerDash : MonoBehaviour
 {
-    [Header("Dash Settings")]
-    [SerializeField] private float dashSpeed = 20f;
+    [Header("Dash Settings (Theo GDD)")]
+    [SerializeField] private float dashSpeed = 22f;
     [SerializeField] private float dashDuration = 0.2f;
-    [SerializeField] private float dashCooldown = 3f;
-    [SerializeField] private float invincibleDuration = 0.5f;
+    [SerializeField] private float dashCooldown = 3f;           // Cooldown 3s theo GDD
+    [SerializeField] private float invincibleDuration = 0.5f;   // 0.5s i-frame theo GDD
+
+    [Header("Lướt xuyên quái vật")]
+    [SerializeField] private bool ignoreEnemyCollisionDuringDash = true;
 
     private Rigidbody2D rb;
     private PlayerController playerController;
     private PlayerStatus playerStatus;
+    private Collider2D playerCollider;
 
     private bool isDashing = false;
     private bool canDash = true;
@@ -28,6 +32,7 @@ public class PlayerDash : MonoBehaviour
         rb = GetComponent<Rigidbody2D>();
         playerController = GetComponent<PlayerController>();
         playerStatus = GetComponent<PlayerStatus>();
+        playerCollider = GetComponent<Collider2D>();
     }
 
     private void Update()
@@ -36,13 +41,12 @@ public class PlayerDash : MonoBehaviour
 
         bool dashInput = false;
 
-        // Đọc phím Space từ New Input System
+        // Spacebar hoặc nút bấm trên tay cầm
         if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
         {
             dashInput = true;
         }
 
-        // Đọc nút A / X trên tay cầm
         if (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame)
         {
             dashInput = true;
@@ -50,41 +54,49 @@ public class PlayerDash : MonoBehaviour
 
         if (dashInput && canDash && !isDashing)
         {
-            StartCoroutine(Dash());
+            StartCoroutine(DashRoutine());
         }
     }
 
-    private IEnumerator Dash()
+    private IEnumerator DashRoutine()
     {
         isDashing = true;
         canDash = false;
 
-        // Khóa di chuyển bình thường
         playerController.CanMove = false;
 
-        // Xác định hướng Dash
         Vector2 dashDirection = playerController.Movement != Vector2.zero
             ? playerController.Movement
             : playerController.LastMoveDirection;
 
-        // Kích hoạt bất tử
+        // Bật i-frame bất tử
         playerStatus.IsInvincible = true;
 
-        // Bắt đầu Dash
+        // Bỏ qua va chạm vật lý với Layer Enemy để lướt xuyên vòng vây
+        int enemyLayer = LayerMask.NameToLayer("Enemy");
+        int playerLayer = gameObject.layer;
+        if (ignoreEnemyCollisionDuringDash && enemyLayer != -1)
+        {
+            Physics2D.IgnoreLayerCollision(playerLayer, enemyLayer, true);
+        }
+
+        // Bắt đầu lướt
         rb.linearVelocity = dashDirection * dashSpeed;
 
-        // Duy trì Dash
         yield return new WaitForSeconds(dashDuration);
 
         isDashing = false;
-
-        // Kết thúc Dash
         rb.linearVelocity = Vector2.zero;
         playerController.CanMove = true;
 
-        // Nếu i-frame dài hơn Dash thì tiếp tục bất tử
-        float remainingInvincibleTime = invincibleDuration - dashDuration;
+        // Phục hồi lại va chạm vật lý với Enemy
+        if (ignoreEnemyCollisionDuringDash && enemyLayer != -1)
+        {
+            Physics2D.IgnoreLayerCollision(playerLayer, enemyLayer, false);
+        }
 
+        // Duy trì i-frame đủ 0.5s
+        float remainingInvincibleTime = invincibleDuration - dashDuration;
         if (remainingInvincibleTime > 0)
         {
             yield return new WaitForSeconds(remainingInvincibleTime);
@@ -92,30 +104,8 @@ public class PlayerDash : MonoBehaviour
 
         playerStatus.IsInvincible = false;
 
-        // Chờ hết cooldown
+        // Đếm hồi chiêu 3s
         yield return new WaitForSeconds(dashCooldown);
-
-        canDash = true;
-    }
-
-    private void OnDisable()
-    {
-        if (playerStatus != null)
-        {
-            playerStatus.IsInvincible = false;
-        }
-
-        if (playerController != null)
-        {
-            playerController.CanMove = true;
-        }
-
-        if (rb != null)
-        {
-            rb.linearVelocity = Vector2.zero;
-        }
-
-        isDashing = false;
         canDash = true;
     }
 }

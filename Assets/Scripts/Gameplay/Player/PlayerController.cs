@@ -7,6 +7,8 @@ public class PlayerController : MonoBehaviour
 {
     [Header("Di chuyển")]
     [SerializeField] private float moveSpeed = 10f;
+    [SerializeField] private float acceleration = 60f;
+    [SerializeField] private float deceleration = 70f;
 
     [Header("Giới hạn Khu đất (Arena Bounds)")]
     [SerializeField] private bool clampToArena = true;
@@ -18,6 +20,7 @@ public class PlayerController : MonoBehaviour
 
     private Vector2 movement;
     private Vector2 lastMoveDirection = Vector2.down;
+    private Vector2 currentVelocity;
 
     public Vector2 Movement => movement;
     public Vector2 LastMoveDirection => lastMoveDirection;
@@ -28,6 +31,12 @@ public class PlayerController : MonoBehaviour
     {
         rb = GetComponent<Rigidbody2D>();
         playerStatus = GetComponent<PlayerStatus>();
+
+        // Đảm bảo bật nội suy vật lý để camera follow và di chuyển mượt mà nhất
+        if (rb != null)
+        {
+            rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        }
     }
 
     private void Update()
@@ -77,21 +86,30 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        float currentSpeed = playerStatus.speed > 0
+        float targetSpeed = playerStatus.speed > 0
             ? playerStatus.speed
             : moveSpeed;
 
-        rb.linearVelocity = movement * currentSpeed;
+        Vector2 targetVelocity = movement * targetSpeed;
+        float accelRate = (movement.sqrMagnitude > 0.01f) ? acceleration : deceleration;
 
-        // Giới hạn nhân vật luôn ở trong khu vực đất hiện tại
+        // Nội suy gia tốc mượt mà, tránh bị khựng/giật khi bấm hoặc nhả phím
+        rb.linearVelocity = Vector2.MoveTowards(rb.linearVelocity, targetVelocity, accelRate * Time.fixedDeltaTime);
+
+        // Giới hạn nhân vật luôn ở trong khu vực đất hiện tại thông qua Rigidbody2D position
         if (clampToArena)
         {
-            Vector3 pos = transform.position;
+            Vector2 pos = rb.position;
             float cX = Mathf.Clamp(pos.x, arenaMin.x, arenaMax.x);
             float cY = Mathf.Clamp(pos.y, arenaMin.y, arenaMax.y);
             if (cX != pos.x || cY != pos.y)
             {
-                transform.position = new Vector3(cX, cY, pos.z);
+                rb.position = new Vector2(cX, cY);
+                // Triệt tiêu vận tốc theo trục đang chạm biên để tránh bị rung giật vật lý
+                Vector2 vel = rb.linearVelocity;
+                if ((pos.x <= arenaMin.x && vel.x < 0) || (pos.x >= arenaMax.x && vel.x > 0)) vel.x = 0;
+                if ((pos.y <= arenaMin.y && vel.y < 0) || (pos.y >= arenaMax.y && vel.y > 0)) vel.y = 0;
+                rb.linearVelocity = vel;
             }
         }
     }
