@@ -5,8 +5,9 @@ using TMPro;
 
 public class HUDController : MonoBehaviour
 {
-    [Header("Tham chiếu Player")]
+    [Header("Tham chiếu Hệ thống & Player")]
     [SerializeField] private PlayerStatus playerStatus;
+    [SerializeField] private GameTimer gameTimer;
 
     [Header("Thanh Máu (Health Bar)")]
     [SerializeField] private Image healthFillImage;
@@ -27,29 +28,40 @@ public class HUDController : MonoBehaviour
     [Header("Đồng hồ Sinh Tồn (Timer)")]
     [SerializeField] private TextMeshProUGUI timerText;
     [SerializeField] private TextMeshProUGUI waveWarningText;
-    [SerializeField] private float targetSurvivalSeconds = 1200f; // 20 phút = 1200 giây
-    [SerializeField] private float finalWaveSeconds = 1170f;     // 19 phút 30 giây = 1170 giây
+    [Tooltip("Bật để hiển thị đồng hồ đếm ngược RemainingTime (05:00 -> 00:00). Tắt để đếm xuôi ElapsedTime (00:00 -> 05:00).")]
+    [SerializeField] private bool displayRemainingTime = true;
+    [SerializeField] private float targetSurvivalSeconds = 1200f; // Fallback khi không có GameTimer
+    [SerializeField] private float finalWaveSeconds = 1170f;     // Fallback khi không có GameTimer
 
     [Header("Debug / Phím Tắt Thử Nghiệm")]
     [Tooltip("Bật để dùng phím tắt kiểm tra: T (Tua thời gian), H (Mất máu), J (Hồi máu), X (Nhận EXP)")]
     [SerializeField] private bool enableDebugHotkeys = true;
 
     private float currentSurvivalTime = 0f;
+    private float currentRemainingTime = 0f;
     private bool isGameRunning = true;
     private bool isFinalWaveActive = false;
     private bool isBossActive = false;
+    private bool isUsingGameTimer = false;
 
-    public float CurrentSurvivalTime => currentSurvivalTime;
+    public float CurrentSurvivalTime => isUsingGameTimer && gameTimer != null
+        ? gameTimer.ElapsedTime
+        : currentSurvivalTime;
 
     private float targetHealthFill = 1f;
     private float targetXpFill = 0f;
 
     private void Start()
     {
-        // 1. Tự động tìm PlayerStatus nếu chưa gán thủ công
+        // 1. Tự động tìm PlayerStatus & GameTimer nếu chưa gán thủ công
         if (playerStatus == null)
         {
             playerStatus = FindFirstObjectByType<PlayerStatus>();
+        }
+
+        if (gameTimer == null)
+        {
+            gameTimer = GameTimer.Instance != null ? GameTimer.Instance : FindFirstObjectByType<GameTimer>();
         }
 
         // 2. Đăng ký sự kiện từ PlayerStatus
@@ -76,8 +88,24 @@ public class HUDController : MonoBehaviour
             waveWarningText.gameObject.SetActive(false);
         }
 
-        currentSurvivalTime = 0f;
-        UpdateTimerDisplay();
+        if (gameTimer != null)
+        {
+            isUsingGameTimer = true;
+            targetSurvivalSeconds = gameTimer.SurvivalDuration;
+            finalWaveSeconds = gameTimer.FinalWaveThreshold;
+
+            gameTimer.OnTimerUpdated += HandleGameTimerUpdated;
+            gameTimer.OnFinalWaveReached += HandleFinalWaveReached;
+            gameTimer.OnVictoryReached += HandleVictoryReached;
+
+            HandleGameTimerUpdated(gameTimer.RemainingTime);
+        }
+        else
+        {
+            currentSurvivalTime = 0f;
+            currentRemainingTime = targetSurvivalSeconds;
+            UpdateTimerDisplay();
+        }
     }
 
     private void OnDestroy()
@@ -90,17 +118,29 @@ public class HUDController : MonoBehaviour
             playerStatus.OnLevelUp -= UpdateLevelUI;
             playerStatus.OnDied -= HandlePlayerDeath;
         }
+
+        if (isUsingGameTimer && gameTimer != null)
+        {
+            gameTimer.OnTimerUpdated -= HandleGameTimerUpdated;
+            gameTimer.OnFinalWaveReached -= HandleFinalWaveReached;
+            gameTimer.OnVictoryReached -= HandleVictoryReached;
+        }
     }
 
     private void Update()
     {
-        // Xử lý đếm thời gian
-        if (isGameRunning)
+        // Chỉ tự đếm thời gian trong chế độ fallback khi chưa có GameTimer
+        if (!isUsingGameTimer && isGameRunning)
         {
-            currentSurvivalTime += Time.deltaTime;
-            GameSessionData.SurvivalTime = currentSurvivalTime;
-            CheckMilestones();
-            UpdateTimerDisplay();
+            bool canTick = GameManager.Instance == null || GameManager.Instance.IsPlaying;
+            if (canTick)
+            {
+                currentSurvivalTime += Time.deltaTime;
+                currentRemainingTime = Mathf.Max(0f, targetSurvivalSeconds - currentSurvivalTime);
+                GameSessionData.SurvivalTime = currentSurvivalTime;
+                CheckMilestones();
+                UpdateTimerDisplay();
+            }
         }
 
         // Chạy hiệu ứng trượt mượt mà cho thanh Máu và XP
@@ -111,6 +151,29 @@ public class HUDController : MonoBehaviour
         {
             HandleDebugHotkeys();
         }
+    }
+
+    public void ResetHUD()
+    {
+        isGameRunning = true;
+        isFinalWaveActive = false;
+        isBossActive = false;
+        currentSurvivalTime = 0f;
+        currentRemainingTime = gameTimer != null ? gameTimer.SurvivalDuration : targetSurvivalSeconds;
+
+        if (waveWarningText != null)
+        {
+            waveWarningText.gameObject.SetActive(false);
+        }
+
+        if (playerStatus != null)
+        {
+            UpdateHealthUI(playerStatus.currentHealth, playerStatus.maxHealth);
+            UpdateXpUI(playerStatus.currentExperience, playerStatus.experienceToNextLevel);
+            UpdateLevelUI(playerStatus.currentLevel);
+        }
+
+        UpdateTimerDisplay();
     }
 
     // =========================================================================
@@ -142,21 +205,18 @@ public class HUDController : MonoBehaviour
 
                 if (i < currentHearts)
                 {
-                    // Trái tim đầy (Đỏ tươi)
                     if (heartFullSprite != null) heartImages[i].sprite = heartFullSprite;
                     heartImages[i].color = Color.white;
                     heartImages[i].transform.localScale = Vector3.one;
                 }
                 else
                 {
-                    // Trái tim đã mất (Tối xám mờ)
                     if (heartEmptySprite != null) heartImages[i].sprite = heartEmptySprite;
                     heartImages[i].color = new Color(1f, 1f, 1f, 0.35f);
                     heartImages[i].transform.localScale = Vector3.one * 0.9f;
                 }
             }
 
-            // Hiệu ứng cảnh báo khi chỉ còn 1 tim (Thót tim)
             if (currentHearts == 1 && heartImages.Count > 0 && heartImages[0] != null)
             {
                 StartCoroutine(HeartPulseRoutine(heartImages[0].transform));
@@ -243,37 +303,72 @@ public class HUDController : MonoBehaviour
     // HỆ THỐNG ĐỒNG HỒ & CẢNH BÁO
     // =========================================================================
 
+    private void HandleGameTimerUpdated(float remainingSeconds)
+    {
+        currentRemainingTime = remainingSeconds;
+        if (gameTimer != null)
+        {
+            currentSurvivalTime = gameTimer.ElapsedTime;
+        }
+
+        if (currentSurvivalTime <= 0.001f)
+        {
+            isFinalWaveActive = false;
+            isBossActive = false;
+            if (waveWarningText != null)
+            {
+                waveWarningText.gameObject.SetActive(false);
+            }
+        }
+
+        UpdateTimerDisplay();
+    }
+
+    private void HandleFinalWaveReached()
+    {
+        if (isFinalWaveActive) return;
+        isFinalWaveActive = true;
+
+        if (waveWarningText != null)
+        {
+            waveWarningText.gameObject.SetActive(true);
+            waveWarningText.text = "⚠ FINAL WAVE ⚠";
+            waveWarningText.color = new Color(1f, 0.25f, 0.25f, 1f);
+        }
+    }
+
+    private void HandleVictoryReached()
+    {
+        isBossActive = true;
+        if (waveWarningText != null)
+        {
+            waveWarningText.gameObject.SetActive(true);
+            waveWarningText.text = "SURVIVAL COMPLETE!";
+            waveWarningText.color = new Color(0.25f, 1f, 0.55f, 1f);
+        }
+    }
+
     private void UpdateTimerDisplay()
     {
         if (timerText == null) return;
 
-        if (isBossActive)
+        if (isBossActive && !isUsingGameTimer)
         {
             timerText.text = "<color=#FF2222>BOSS: ECLIPSE GUARDIAN</color>";
             return;
         }
 
-        int minutes = Mathf.FloorToInt(currentSurvivalTime / 60F);
-        int seconds = Mathf.FloorToInt(currentSurvivalTime % 60F);
-
-        timerText.text = $"TIME  {minutes:00}:{seconds:00}";
+        float timeToShow = displayRemainingTime ? currentRemainingTime : currentSurvivalTime;
+        timerText.text = $"TIME  {GameTimer.FormatTime(timeToShow)}";
     }
 
     private void CheckMilestones()
     {
-        // 1. Mốc 19:30: FINAL WAVE
         if (currentSurvivalTime >= finalWaveSeconds && !isFinalWaveActive && !isBossActive)
         {
-            isFinalWaveActive = true;
-            if (waveWarningText != null)
-            {
-                waveWarningText.gameObject.SetActive(true);
-                waveWarningText.text = "⚠ FINAL WAVE ⚠";
-                waveWarningText.color = new Color(1f, 0.25f, 0.25f, 1f);
-            }
+            HandleFinalWaveReached();
         }
 
-        // 2. Mốc 20:00: BOSS XUẤT HIỆN
         if (currentSurvivalTime >= targetSurvivalSeconds && !isBossActive)
         {
             isBossActive = true;
@@ -297,23 +392,44 @@ public class HUDController : MonoBehaviour
         // Phím T: Tua nhanh thời gian
         if (Keyboard.current.tKey.wasPressedThisFrame)
         {
-            if (currentSurvivalTime < finalWaveSeconds - 5f)
+            if (isUsingGameTimer && gameTimer != null)
             {
-                currentSurvivalTime = finalWaveSeconds - 3f; // Nhảy ngay tới trước 19:30
-                GameSessionData.SurvivalTime = currentSurvivalTime;
-                Debug.Log("Debug: Đã nhảy tới 19:27 (chuẩn bị Final Wave)");
-            }
-            else if (currentSurvivalTime < targetSurvivalSeconds - 5f)
-            {
-                currentSurvivalTime = targetSurvivalSeconds - 3f; // Nhảy ngay tới trước 20:00
-                GameSessionData.SurvivalTime = currentSurvivalTime;
-                Debug.Log("Debug: Đã nhảy tới 19:57 (chuẩn bị Boss)");
+                float finalThreshold = gameTimer.FinalWaveThreshold;
+                float duration = gameTimer.SurvivalDuration;
+
+                if (gameTimer.ElapsedTime < finalThreshold - 5f)
+                {
+                    gameTimer.SetElapsedTime(Mathf.Max(0f, finalThreshold - 3f));
+                    Debug.Log($"[HUD Debug] Nhảy tới {GameTimer.FormatTime(gameTimer.ElapsedTime)} (chuẩn bị Final Wave)");
+                }
+                else if (gameTimer.ElapsedTime < duration - 5f)
+                {
+                    gameTimer.SetElapsedTime(Mathf.Max(0f, duration - 3f));
+                    Debug.Log($"[HUD Debug] Nhảy tới {GameTimer.FormatTime(gameTimer.ElapsedTime)} (còn 3 giây tới Victory)");
+                }
+                else
+                {
+                    gameTimer.SetElapsedTime(duration);
+                    Debug.Log("[HUD Debug] Nhảy thẳng tới mốc Victory!");
+                }
             }
             else
             {
-                currentSurvivalTime = targetSurvivalSeconds; // Hoàn thành 20:00 kích hoạt Chiến thắng
-                GameSessionData.SurvivalTime = currentSurvivalTime;
-                Debug.Log("Debug: Đã nhảy tới 20:00 (Chiến thắng)");
+                if (currentSurvivalTime < finalWaveSeconds - 5f)
+                {
+                    currentSurvivalTime = finalWaveSeconds - 3f;
+                    GameSessionData.SurvivalTime = currentSurvivalTime;
+                }
+                else if (currentSurvivalTime < targetSurvivalSeconds - 5f)
+                {
+                    currentSurvivalTime = targetSurvivalSeconds - 3f;
+                    GameSessionData.SurvivalTime = currentSurvivalTime;
+                }
+                else
+                {
+                    currentSurvivalTime = targetSurvivalSeconds;
+                    GameSessionData.SurvivalTime = currentSurvivalTime;
+                }
             }
         }
 

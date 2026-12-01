@@ -10,6 +10,7 @@ public class GameOverUIController : MonoBehaviour
     [Header("Tham chiếu Đối tượng")]
     [SerializeField] private PlayerStatus playerStatus;
     [SerializeField] private HUDController hudController;
+    [SerializeField] private GameTimer gameTimer;
 
     [Header("Bảng Thất Bại (Defeat Panel)")]
     [SerializeField] private GameObject defeatPanel;
@@ -28,10 +29,12 @@ public class GameOverUIController : MonoBehaviour
     [SerializeField] private Button victoryHubBtn;
 
     [Header("Cài đặt")]
-    [SerializeField] private float targetSurvivalSeconds = 1200f; // 20 phút
+    [SerializeField] private float targetSurvivalSeconds = 1200f; // Fallback khi không có GameTimer
     [SerializeField] private bool enableDebugHotkeys = true;
 
     private bool isGameOver = false;
+    private bool isSubscribedToGameManager = false;
+    private bool isSubscribedToFallbackPlayerDeath = false;
 
     public bool IsGameOver => isGameOver;
 
@@ -39,18 +42,31 @@ public class GameOverUIController : MonoBehaviour
     {
         if (playerStatus == null) playerStatus = FindFirstObjectByType<PlayerStatus>();
         if (hudController == null) hudController = FindFirstObjectByType<HUDController>();
+        if (gameTimer == null) gameTimer = GameTimer.Instance != null ? GameTimer.Instance : FindFirstObjectByType<GameTimer>();
     }
 
     private void Start()
     {
+        if (gameTimer == null)
+        {
+            gameTimer = GameTimer.Instance != null ? GameTimer.Instance : FindFirstObjectByType<GameTimer>();
+        }
+
         // Ẩn cả 2 bảng khi mới vào trận
         if (defeatPanel != null) defeatPanel.SetActive(false);
         if (victoryPanel != null) victoryPanel.SetActive(false);
 
-        // Đăng ký sự kiện từ PlayerStatus
-        if (playerStatus != null)
+        // Ưu tiên nhận trạng thái GameOver / Victory tập trung từ GameManager (TV2)
+        if (GameManager.Instance != null)
         {
-            playerStatus.OnDied += OnPlayerDied;
+            GameManager.Instance.OnGameStateChanged += HandleGameStateChanged;
+            isSubscribedToGameManager = true;
+        }
+        else if (playerStatus != null)
+        {
+            // Fallback chỉ dùng khi chạy scene test độc lập không có GameManager
+            playerStatus.OnDied += OnPlayerDiedFallback;
+            isSubscribedToFallbackPlayerDeath = true;
         }
 
         // Gán sự kiện click cho các nút
@@ -62,9 +78,16 @@ public class GameOverUIController : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (playerStatus != null)
+        if (isSubscribedToGameManager && GameManager.Instance != null)
         {
-            playerStatus.OnDied -= OnPlayerDied;
+            GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
+            isSubscribedToGameManager = false;
+        }
+
+        if (isSubscribedToFallbackPlayerDeath && playerStatus != null)
+        {
+            playerStatus.OnDied -= OnPlayerDiedFallback;
+            isSubscribedToFallbackPlayerDeath = false;
         }
     }
 
@@ -72,29 +95,31 @@ public class GameOverUIController : MonoBehaviour
     {
         if (isGameOver) return;
 
-        // Đồng bộ thời gian với HUDController nếu có
-        if (hudController != null)
+        // Chỉ dùng fallback kiểm tra Victory khi Scene không có GameTimer
+        if (gameTimer == null)
         {
-            GameSessionData.SurvivalTime = hudController.CurrentSurvivalTime;
-        }
+            if (hudController != null)
+            {
+                GameSessionData.SurvivalTime = hudController.CurrentSurvivalTime;
+            }
 
-        // Kiểm tra điều kiện Chiến Thắng (Sống sót đủ 20 phút)
-        if (GameSessionData.SurvivalTime >= targetSurvivalSeconds)
-        {
-            TriggerVictory();
+            if (GameSessionData.SurvivalTime >= targetSurvivalSeconds)
+            {
+                TriggerVictory();
+            }
         }
 
         // Phím tắt Debug để kiểm tra nhanh giao diện
         if (enableDebugHotkeys && Keyboard.current != null)
         {
-            // Phím K: Test ngay màn hình Thất bại (Defeat)
+            // Phím K: Test ngay màn hình Thất bại (Defeat) qua GameManager
             if (Keyboard.current.kKey.wasPressedThisFrame)
             {
                 Debug.Log("<color=red>[DEBUG]</color> Mở thử Màn hình Thất bại (Phím K)");
                 TriggerDefeat();
             }
 
-            // Phím V: Test ngay màn hình Chiến thắng (Victory)
+            // Phím V: Test ngay màn hình Chiến thắng (Victory) qua GameManager
             if (Keyboard.current.vKey.wasPressedThisFrame)
             {
                 Debug.Log("<color=green>[DEBUG]</color> Mở thử Màn hình Chiến thắng (Phím V)");
@@ -103,7 +128,25 @@ public class GameOverUIController : MonoBehaviour
         }
     }
 
-    private void OnPlayerDied()
+    private void HandleGameStateChanged(GameState newState)
+    {
+        if (newState == GameState.Victory)
+        {
+            ShowVictoryPanel();
+        }
+        else if (newState == GameState.GameOver)
+        {
+            ShowDefeatPanel();
+        }
+        else if (newState == GameState.Playing)
+        {
+            isGameOver = false;
+            if (defeatPanel != null) defeatPanel.SetActive(false);
+            if (victoryPanel != null) victoryPanel.SetActive(false);
+        }
+    }
+
+    private void OnPlayerDiedFallback()
     {
         if (isGameOver) return;
         StartCoroutine(ShowDefeatWithDelay(1.2f));
@@ -118,24 +161,48 @@ public class GameOverUIController : MonoBehaviour
     public void TriggerDefeat()
     {
         if (isGameOver) return;
-        isGameOver = true;
 
-        // Tạm dừng game
-        Time.timeScale = 0f;
-
-        if (hudController != null)
+        if (GameManager.Instance != null)
         {
-            GameSessionData.SurvivalTime = hudController.CurrentSurvivalTime;
+            if (GameManager.Instance.CurrentState == GameState.Playing)
+            {
+                GameManager.Instance.GameOver();
+            }
+            return;
         }
 
-        // Cập nhật số liệu thống kê
-        int totalSecs = Mathf.FloorToInt(GameSessionData.SurvivalTime);
-        int mins = totalSecs / 60;
-        int secs = totalSecs % 60;
+        ShowDefeatPanel();
+    }
+
+    public void TriggerVictory()
+    {
+        if (isGameOver) return;
+
+        if (GameManager.Instance != null)
+        {
+            if (GameManager.Instance.CurrentState == GameState.Playing)
+            {
+                GameManager.Instance.Victory();
+            }
+            return;
+        }
+
+        ShowVictoryPanel();
+    }
+
+    private void ShowDefeatPanel()
+    {
+        if (isGameOver) return;
+        isGameOver = true;
+
+        Time.timeScale = 0f;
+
+        float elapsed = GetCurrentSurvivalTime();
+        GameSessionData.SurvivalTime = elapsed;
 
         if (defeatTimeText != null)
         {
-            defeatTimeText.text = $"THỜI GIAN SỐNG: <color=#FFAA00>{mins:00}:{secs:00}</color>";
+            defeatTimeText.text = $"THỜI GIAN SỐNG: <color=#FFAA00>{GameTimer.FormatTime(elapsed)}</color>";
         }
 
         if (defeatKillCountText != null)
@@ -155,17 +222,20 @@ public class GameOverUIController : MonoBehaviour
         }
     }
 
-    public void TriggerVictory()
+    private void ShowVictoryPanel()
     {
         if (isGameOver) return;
         isGameOver = true;
 
-        // Tạm dừng game
         Time.timeScale = 0f;
+
+        float totalTime = gameTimer != null
+            ? gameTimer.SurvivalDuration
+            : GetCurrentSurvivalTime();
 
         if (victoryTimeText != null)
         {
-            victoryTimeText.text = "TỔNG THỜI GIAN: <color=#00FF88>20:00 (HOÀN THÀNH)</color>";
+            victoryTimeText.text = $"TỔNG THỜI GIAN: <color=#00FF88>{GameTimer.FormatTime(totalTime)} (HOÀN THÀNH)</color>";
         }
 
         if (victoryKillCountText != null)
@@ -185,9 +255,22 @@ public class GameOverUIController : MonoBehaviour
         }
     }
 
+    private float GetCurrentSurvivalTime()
+    {
+        if (gameTimer != null) return gameTimer.ElapsedTime;
+        if (hudController != null) return hudController.CurrentSurvivalTime;
+        return GameSessionData.SurvivalTime;
+    }
+
     public void OnRetryClicked()
     {
         Debug.Log("Chơi lại trận đấu...");
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.RestartGame();
+            return;
+        }
+
         Time.timeScale = 1f;
         GameSessionData.ResetStats();
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
@@ -196,6 +279,12 @@ public class GameOverUIController : MonoBehaviour
     public void OnHubClicked()
     {
         Debug.Log("Quay về Hub...");
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.ReturnToHub();
+            return;
+        }
+
         Time.timeScale = 1f;
         GameSessionData.ResetStats();
         SceneManager.LoadScene("Hub");

@@ -39,23 +39,26 @@ public class UpgradeUIController : MonoBehaviour
     }
 
     [Header("Tham chiếu Component")]
+    [SerializeField] private UpgradeSystem upgradeSystem;
     [SerializeField] private PlayerStatus playerStatus;
     [SerializeField] private WeaponController weaponController;
     [SerializeField] private GameObject panelRoot;
     [SerializeField] private TextMeshProUGUI levelTitleText;
     [SerializeField] private UpgradeCardUI[] cards = new UpgradeCardUI[3];
 
-    [Header("Danh mục Nâng cấp")]
+    [Header("Danh mục Nâng cấp (Fallback khi chưa có UpgradeSystem)")]
     public List<UpgradeDefinition> upgradePool = new List<UpgradeDefinition>();
 
     private int pendingLevelUps = 0;
     private List<UpgradeDefinition> currentDisplayedUpgrades = new List<UpgradeDefinition>();
     private bool isPanelOpen = false;
+    private bool isUsingUpgradeSystem = false;
 
     public bool IsPanelOpen => isPanelOpen;
 
     private void Awake()
     {
+        if (upgradeSystem == null) upgradeSystem = UpgradeSystem.Instance != null ? UpgradeSystem.Instance : FindFirstObjectByType<UpgradeSystem>();
         if (playerStatus == null) playerStatus = FindFirstObjectByType<PlayerStatus>();
         if (weaponController == null) weaponController = FindFirstObjectByType<WeaponController>();
     }
@@ -67,9 +70,20 @@ public class UpgradeUIController : MonoBehaviour
             panelRoot.SetActive(false);
         }
 
-        // Đăng ký sự kiện lên cấp từ PlayerStatus
-        if (playerStatus != null)
+        if (upgradeSystem == null)
         {
+            upgradeSystem = UpgradeSystem.Instance != null ? UpgradeSystem.Instance : FindFirstObjectByType<UpgradeSystem>();
+        }
+
+        if (upgradeSystem != null)
+        {
+            isUsingUpgradeSystem = true;
+            upgradeSystem.OnUpgradeChoicesPresented += HandleUpgradeChoicesPresented;
+            upgradeSystem.OnUpgradeFlowClosed += HandleUpgradeFlowClosed;
+        }
+        else if (playerStatus != null)
+        {
+            // Fallback giữ nguyên hành vi cũ nếu chạy scene test không có UpgradeSystem
             playerStatus.OnLevelUp += HandleLevelUp;
         }
 
@@ -77,7 +91,7 @@ public class UpgradeUIController : MonoBehaviour
         for (int i = 0; i < cards.Length; i++)
         {
             int index = i;
-            if (cards[i].selectButton != null)
+            if (cards[i] != null && cards[i].selectButton != null)
             {
                 cards[i].selectButton.onClick.AddListener(() => OnCardSelected(index));
             }
@@ -86,7 +100,12 @@ public class UpgradeUIController : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (playerStatus != null)
+        if (isUsingUpgradeSystem && upgradeSystem != null)
+        {
+            upgradeSystem.OnUpgradeChoicesPresented -= HandleUpgradeChoicesPresented;
+            upgradeSystem.OnUpgradeFlowClosed -= HandleUpgradeFlowClosed;
+        }
+        else if (playerStatus != null)
         {
             playerStatus.OnLevelUp -= HandleLevelUp;
         }
@@ -97,7 +116,15 @@ public class UpgradeUIController : MonoBehaviour
         // Phím nóng U để mở thử màn hình nâng cấp ngay lập tức
         if (Keyboard.current != null && Keyboard.current.uKey.wasPressedThisFrame)
         {
-            if (!isPanelOpen)
+            if (isUsingUpgradeSystem && upgradeSystem != null)
+            {
+                if (!upgradeSystem.IsChoosingUpgrade)
+                {
+                    Debug.Log("<color=cyan>[DEBUG]</color> Mở thử Màn hình Nâng Cấp qua UpgradeSystem (Phím U)");
+                    upgradeSystem.TriggerManualUpgradeSelection();
+                }
+            }
+            else if (!isPanelOpen)
             {
                 Debug.Log("<color=cyan>[DEBUG]</color> Mở thử Màn hình Nâng Cấp (Phím U)");
                 pendingLevelUps++;
@@ -106,8 +133,63 @@ public class UpgradeUIController : MonoBehaviour
         }
     }
 
+    private void HandleUpgradeChoicesPresented(int level, IReadOnlyList<UpgradeData> choices)
+    {
+        if (panelRoot == null || choices == null || choices.Count == 0)
+        {
+            return;
+        }
+
+        isPanelOpen = true;
+
+        if (levelTitleText != null)
+        {
+            levelTitleText.text = $"LEVEL UP! (CẤP {level})";
+        }
+
+        for (int i = 0; i < cards.Length; i++)
+        {
+            if (cards[i] == null || cards[i].cardRoot == null)
+            {
+                continue;
+            }
+
+            if (i < choices.Count && choices[i] != null)
+            {
+                UpgradeData up = choices[i];
+                cards[i].cardRoot.SetActive(true);
+
+                if (cards[i].titleText != null) cards[i].titleText.text = up.upgradeName;
+                if (cards[i].descText != null) cards[i].descText.text = up.description;
+                if (cards[i].iconImage != null && up.icon != null) cards[i].iconImage.sprite = up.icon;
+                if (cards[i].borderImage != null) cards[i].borderImage.color = up.accentColor;
+            }
+            else
+            {
+                cards[i].cardRoot.SetActive(false);
+            }
+        }
+
+        panelRoot.SetActive(true);
+    }
+
+    private void HandleUpgradeFlowClosed()
+    {
+        if (panelRoot != null)
+        {
+            panelRoot.SetActive(false);
+        }
+
+        isPanelOpen = false;
+    }
+
     public void HandleLevelUp(int newLevel)
     {
+        if (isUsingUpgradeSystem)
+        {
+            return;
+        }
+
         pendingLevelUps++;
 
         if (!isPanelOpen)
@@ -165,6 +247,12 @@ public class UpgradeUIController : MonoBehaviour
 
     public void OnCardSelected(int cardIndex)
     {
+        if (isUsingUpgradeSystem && upgradeSystem != null)
+        {
+            upgradeSystem.SelectUpgrade(cardIndex);
+            return;
+        }
+
         if (cardIndex < 0 || cardIndex >= currentDisplayedUpgrades.Count) return;
 
         UpgradeDefinition chosen = currentDisplayedUpgrades[cardIndex];
