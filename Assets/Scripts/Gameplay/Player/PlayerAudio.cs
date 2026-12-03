@@ -118,7 +118,7 @@ public class PlayerAudio : MonoBehaviour
     }
     private void OnDestroy()
     {
-        if (playerStatus != null) return;
+        if (playerStatus == null) return;
         
          playerStatus.OnHealthChanged -= HandleHealthChanged;
          playerStatus.OnDied -= PlayDeathSound;
