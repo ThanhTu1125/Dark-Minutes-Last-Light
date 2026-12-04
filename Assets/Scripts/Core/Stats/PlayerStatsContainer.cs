@@ -54,7 +54,7 @@ public class PlayerStatsContainer : MonoBehaviour
         if (isInitialized) return;
 
         CreateStat(StatType.MaxHP, 3f, 1f, 999f);
-        CreateStat(StatType.MoveSpeed, 10f, 1f, 40f);
+        CreateStat(StatType.MoveSpeed, 3.8f, 1f, 40f);
         CreateStat(StatType.Damage, 10f, 1f, 99999f);
         CreateStat(StatType.FireRate, 1f, 0.1f, 10f);
         CreateStat(StatType.ReloadSpeed, 1f, 0.2f, 6f);

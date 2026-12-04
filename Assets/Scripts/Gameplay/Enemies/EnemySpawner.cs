@@ -62,6 +62,11 @@ public class EnemySpawner : MonoBehaviour
     public float CurrentSpawnInterval => currentSpawnInterval;
     public float SurvivalTime => survivalTime;
 
+    public void SetUseArenaBounds(bool enabled)
+    {
+        useArenaBounds = enabled;
+    }
+
     public void SetPrefabs(GameObject shadowBeast, GameObject forestGhoul, GameObject darkWraith)
     {
         shadowBeastPrefab = shadowBeast;

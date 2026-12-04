@@ -4,24 +4,25 @@ using UnityEngine;
 public class MapController : MonoBehaviour
 {
     [Header("Chế độ Bản Đồ")]
-    [Tooltip("Nếu tắt, game sẽ giới hạn trong 1 khu đất hiện tại cố định thay vì sinh map vô tận")]
-    public bool isInfiniteMap = false;
+    [Tooltip("Bật để chạy Map Vô Tận (Infinite 3x3 Chunk Repositioning). Tắt để dùng Arena cố định.")]
+    public bool isInfiniteMap = true;
 
-    [Header("Giới hạn Khu đất (Arena Bounds)")]
+    [Header("Giới hạn Khu đất (Arena Bounds - Legacy)")]
     public Vector2 arenaMin = new Vector2(-14.5f, -11.5f);
     public Vector2 arenaMax = new Vector2(14.5f, 11.5f);
 
-    [Header("Cài đặt Bản đồ Vô tận (Nếu bật)")]
-    public GameObject chunkPrefab; // Kéo prefab MapChunk vào đây
-    public Transform player;       // Kéo nhân vật Aiden vào đây
-    public float chunkSize = 30f;  // Kích thước của 1 khối (VD: 30 đơn vị)
+    [Header("Cài đặt Bản đồ Vô tận")]
+    public GameObject chunkPrefab; // Ground.prefab (24x24 đối xứng)
+    public Transform player;
+    public float chunkSize = 24f;
 
-    private Vector2 currentChunkPosition;
-    private Dictionary<Vector2, GameObject> activeChunks = new Dictionary<Vector2, GameObject>();
+    private Vector2Int lastPlayerChunk;
+    private readonly Dictionary<Vector2Int, GameObject> activeChunks = new Dictionary<Vector2Int, GameObject>(16);
+    private readonly List<Vector2Int> coordsToRecycle = new List<Vector2Int>(9);
+    private readonly Queue<GameObject> recycledChunkPool = new Queue<GameObject>(9);
 
-    void Start()
+    private void Start()
     {
-        // Tự động tìm chunkPrefab nếu chưa được gán trong Inspector
         if (chunkPrefab == null)
         {
 #if UNITY_EDITOR
@@ -33,7 +34,6 @@ public class MapController : MonoBehaviour
             }
         }
 
-        // Tự động tìm Player nếu chưa được gán trong Inspector
         if (player == null)
         {
             GameObject playerGo = GameObject.FindGameObjectWithTag("Player");
@@ -43,37 +43,130 @@ public class MapController : MonoBehaviour
             }
         }
 
-        // Nếu chế độ giới hạn trong khu đất hiện tại (Arena Mode)
         if (!isInfiniteMap)
         {
             SetupBoundedArena();
             return;
         }
 
+        // Mở khóa biên Arena trên Player, EnemySpawner và Camera khi chạy Infinite Map
+        PlayerController playerCtrl = player != null ? player.GetComponent<PlayerController>() : FindFirstObjectByType<PlayerController>();
+        if (playerCtrl != null)
+        {
+            playerCtrl.SetArenaClampEnabled(false);
+        }
+
+        EnemySpawner spawner = FindFirstObjectByType<EnemySpawner>();
+        if (spawner != null)
+        {
+            spawner.SetUseArenaBounds(false);
+        }
+
+        CameraFollow camFollow = FindFirstObjectByType<CameraFollow>();
+        if (camFollow != null)
+        {
+            camFollow.SetArenaClampEnabled(false);
+        }
+
         if (player != null && chunkPrefab != null)
         {
-            currentChunkPosition = GetChunkPosition(player.position);
-            SpawnInitialChunks();
+            lastPlayerChunk = GetChunkCoord(player.position);
+            SpawnInitialChunks(lastPlayerChunk);
         }
     }
 
-    void Update()
+    private void Update()
     {
-        if (!isInfiniteMap) return;
-        if (player == null || chunkPrefab == null) return;
+        if (!isInfiniteMap || player == null || chunkPrefab == null) return;
 
-        // Kiểm tra xem người chơi đã sang khối bản đồ mới chưa
-        Vector2 newChunkPosition = GetChunkPosition(player.position);
-        if (newChunkPosition != currentChunkPosition)
+        Vector2Int currentChunk = GetChunkCoord(player.position);
+        if (currentChunk != lastPlayerChunk)
         {
-            currentChunkPosition = newChunkPosition;
-            UpdateChunks();
+            lastPlayerChunk = currentChunk;
+            UpdateChunks(currentChunk);
+        }
+    }
+
+    public Vector2Int GetChunkCoord(Vector3 pos)
+    {
+        float size = Mathf.Max(1f, chunkSize);
+        int cx = Mathf.FloorToInt((pos.x + size * 0.5f) / size);
+        int cy = Mathf.FloorToInt((pos.y + size * 0.5f) / size);
+        return new Vector2Int(cx, cy);
+    }
+
+    private void SpawnInitialChunks(Vector2Int centerChunk)
+    {
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                Vector2Int coord = new Vector2Int(centerChunk.x + dx, centerChunk.y + dy);
+                if (activeChunks.ContainsKey(coord)) continue;
+
+                Vector3 spawnPos = new Vector3(coord.x * chunkSize, coord.y * chunkSize, 0f);
+                GameObject newChunk = Instantiate(chunkPrefab, spawnPos, Quaternion.identity, transform);
+                if (newChunk != null)
+                {
+                    ChunkDecorator decor = newChunk.GetComponent<ChunkDecorator>();
+                    if (decor != null) decor.Decorate(coord);
+                    activeChunks[coord] = newChunk;
+                }
+            }
+        }
+    }
+
+    private void UpdateChunks(Vector2Int centerChunk)
+    {
+        coordsToRecycle.Clear();
+
+        foreach (KeyValuePair<Vector2Int, GameObject> kvp in activeChunks)
+        {
+            Vector2Int coord = kvp.Key;
+            if (Mathf.Abs(coord.x - centerChunk.x) > 1 || Mathf.Abs(coord.y - centerChunk.y) > 1)
+            {
+                coordsToRecycle.Add(coord);
+            }
+        }
+
+        for (int i = 0; i < coordsToRecycle.Count; i++)
+        {
+            Vector2Int oldCoord = coordsToRecycle[i];
+            if (activeChunks.TryGetValue(oldCoord, out GameObject chunkGo))
+            {
+                activeChunks.Remove(oldCoord);
+                if (chunkGo != null)
+                {
+                    recycledChunkPool.Enqueue(chunkGo);
+                }
+            }
+        }
+
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                Vector2Int coord = new Vector2Int(centerChunk.x + dx, centerChunk.y + dy);
+                if (activeChunks.ContainsKey(coord)) continue;
+
+                Vector3 spawnPos = new Vector3(coord.x * chunkSize, coord.y * chunkSize, 0f);
+                GameObject chunkGo = recycledChunkPool.Count > 0
+                    ? recycledChunkPool.Dequeue()
+                    : Instantiate(chunkPrefab, spawnPos, Quaternion.identity, transform);
+
+                if (chunkGo != null)
+                {
+                    chunkGo.transform.position = spawnPos;
+                    ChunkDecorator decor = chunkGo.GetComponent<ChunkDecorator>();
+                    if (decor != null) decor.Decorate(coord);
+                    activeChunks[coord] = chunkGo;
+                }
+            }
         }
     }
 
     public void SetupBoundedArena()
     {
-        // 1. Tìm hoặc gán Ground trong khu đất hiện tại
         Transform existingGround = transform.Find("Ground_Arena");
         if (existingGround == null)
         {
@@ -93,7 +186,6 @@ public class MapController : MonoBehaviour
             existingGround.position = new Vector3(-7f, -7f, 0f);
         }
 
-        // 2. Tạo 4 bức tường biên vật lý quanh khu đất (không cho bất kỳ ai lọt ra ngoài)
         SetupBoundaryWalls();
     }
 
@@ -107,13 +199,9 @@ public class MapController : MonoBehaviour
             boundsParent = bp.transform;
         }
 
-        // Tường trên (North)
         EnsureWall(boundsParent, "Wall_North", new Vector2(0f, 12.5f), new Vector2(34f, 2f));
-        // Tường dưới (South)
         EnsureWall(boundsParent, "Wall_South", new Vector2(0f, -12.5f), new Vector2(34f, 2f));
-        // Tường trái (West)
         EnsureWall(boundsParent, "Wall_West", new Vector2(-15.5f, 0f), new Vector2(2f, 28f));
-        // Tường phải (East)
         EnsureWall(boundsParent, "Wall_East", new Vector2(15.5f, 0f), new Vector2(2f, 28f));
     }
 
@@ -129,131 +217,5 @@ public class MapController : MonoBehaviour
         if (box == null) box = wallGo.AddComponent<BoxCollider2D>();
         box.size = size;
         box.isTrigger = false;
-    }
-
-    // Tính toán tọa độ khối dựa trên vị trí thực tế
-    private Vector2 GetChunkPosition(Vector3 playerPos)
-    {
-        int x = Mathf.RoundToInt(playerPos.x / chunkSize);
-        int y = Mathf.RoundToInt(playerPos.y / chunkSize);
-        return new Vector2(x, y);
-    }
-
-    // Tạo 9 khối bản đồ (3x3) bao quanh người chơi lúc đầu game
-    private void SpawnInitialChunks()
-    {
-        for (int x = -1; x <= 1; x++)
-        {
-            for (int y = -1; y <= 1; y++)
-            {
-                Vector2 chunkPos = currentChunkPosition + new Vector2(x, y);
-                Vector3 spawnPos = new Vector3(chunkPos.x * chunkSize, chunkPos.y * chunkSize, 0f);
-
-                if (!activeChunks.ContainsKey(chunkPos))
-                {
-                    GameObject newChunk = null;
-                    if (chunkPrefab != null)
-                    {
-                        newChunk = Instantiate(chunkPrefab, spawnPos, Quaternion.identity, transform);
-                    }
-                    if (newChunk != null)
-                    {
-                        var decor = newChunk.GetComponent<ChunkDecorator>();
-                        if (decor != null) decor.Decorate(chunkPos);
-
-                        activeChunks.Add(chunkPos, newChunk);
-                    }
-                }
-            }
-        }
-    }
-
-    // Tái chế (dịch chuyển) các khối bị bỏ lại phía sau lên phía trước an toàn
-    private void UpdateChunks()
-    {
-        // 1. Xác định 9 vị trí khối cần có quanh người chơi
-        List<Vector2> chunksToKeep = new List<Vector2>();
-        for (int x = -1; x <= 1; x++)
-        {
-            for (int y = -1; y <= 1; y++)
-            {
-                chunksToKeep.Add(currentChunkPosition + new Vector2(x, y));
-            }
-        }
-
-        // 2. Tìm các khối nằm ngoài bán kính 3x3 để tái chế
-        List<Vector2> chunksToRemove = new List<Vector2>();
-        List<GameObject> chunksToRecycle = new List<GameObject>();
-
-        foreach (var chunk in activeChunks)
-        {
-            if (!chunksToKeep.Contains(chunk.Key))
-            {
-                chunksToRemove.Add(chunk.Key);
-                if (chunk.Value != null)
-                {
-                    chunksToRecycle.Add(chunk.Value);
-                }
-            }
-        }
-
-        // 3. Xóa các vị trí cũ khỏi Dictionary trước để tránh trùng lặp Key
-        for (int i = 0; i < chunksToRemove.Count; i++)
-        {
-            activeChunks.Remove(chunksToRemove[i]);
-        }
-
-        // 4. Tìm các vị trí mới còn thiếu
-        List<Vector2> missingPositions = new List<Vector2>();
-        foreach (Vector2 pos in chunksToKeep)
-        {
-            if (!activeChunks.ContainsKey(pos))
-            {
-                missingPositions.Add(pos);
-            }
-        }
-
-        // 5. Gán tái chế an toàn (Không bao giờ bị OutOfRange)
-        int recycleIndex = 0;
-        foreach (Vector2 newPos in missingPositions)
-        {
-            Vector3 spawnPos = new Vector3(newPos.x * chunkSize, newPos.y * chunkSize, 0f);
-            GameObject chunkObj = null;
-
-            if (recycleIndex < chunksToRecycle.Count)
-            {
-                chunkObj = chunksToRecycle[recycleIndex];
-                if (chunkObj != null)
-                {
-                    chunkObj.transform.position = spawnPos;
-                    var decor = chunkObj.GetComponent<ChunkDecorator>();
-                    if (decor != null) decor.Decorate(newPos);
-                }
-                recycleIndex++;
-            }
-            else if (chunkPrefab != null)
-            {
-                chunkObj = Instantiate(chunkPrefab, spawnPos, Quaternion.identity, transform);
-                if (chunkObj != null)
-                {
-                    var decor = chunkObj.GetComponent<ChunkDecorator>();
-                    if (decor != null) decor.Decorate(newPos);
-                }
-            }
-
-            if (chunkObj != null)
-            {
-                activeChunks[newPos] = chunkObj;
-            }
-        }
-
-        // 6. Tiêu hủy các khối dư thừa nếu có
-        for (int i = recycleIndex; i < chunksToRecycle.Count; i++)
-        {
-            if (chunksToRecycle[i] != null)
-            {
-                Destroy(chunksToRecycle[i]);
-            }
-        }
     }
 }

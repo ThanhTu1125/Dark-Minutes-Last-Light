@@ -3,19 +3,37 @@ using UnityEngine;
 
 public class ChunkDecorator : MonoBehaviour
 {
-    [Header("Kho Tài Nguyên Vật Cản (Prefabs & Sprites)")]
+    [Header("Cấu hình Cây Thông Nhỏ (Infinite Map)")]
+    [SerializeField] private bool useSinglePineTreeMode = true;
+    [SerializeField] private Sprite pineTreeSprite;
+    [SerializeField] private float chunkSize = 24f;
+    [SerializeField] private int gridColumns = 4;   // 4x3 = 12 cây / chunk 24x24 -> ~3.7 cây trên màn hình 16:9 (ortho 5)
+    [SerializeField] private int gridRows = 3;
+    [SerializeField, Range(0f, 0.45f)] private float cellJitterRatio = 0.28f;
+    [SerializeField] private float treeScaleMin = 2.2f;
+    [SerializeField] private float treeScaleMax = 2.6f;
+    [SerializeField] private Color treeTint = new Color(0.75f, 0.82f, 0.88f, 1f);
+    [SerializeField] private int treeSortingOrder = 1;
+    [SerializeField] private float spawnClearRadius = 2.6f;
+    [SerializeField] private bool addTrunkCollider = true;
+    [SerializeField] private Vector2 trunkColliderSize = new Vector2(0.12f, 0.13f);
+    [SerializeField] private Vector2 trunkColliderOffset = new Vector2(0f, -0.155f);
+
+    [Header("Kho Tài Nguyên Vật Cản (Legacy Fallback)")]
     public GameObject[] treePrefabs;
     public Sprite[] rockSprites;
     public Sprite[] bushSprites;
 
-    [Header("Số lượng tối đa mỗi Khối (Pool)")]
+    [Header("Số lượng tối đa mỗi Khối (Legacy Pool)")]
     [SerializeField] private int maxTrees = 4;
     [SerializeField] private int maxRocks = 3;
     [SerializeField] private int maxBushes = 4;
 
-    private List<GameObject> pooledTrees = new List<GameObject>();
-    private List<GameObject> pooledRocks = new List<GameObject>();
-    private List<GameObject> pooledBushes = new List<GameObject>();
+    private readonly List<GameObject> pooledPineTrees = new List<GameObject>(16);
+    private readonly List<SpriteRenderer> pooledPineRenderers = new List<SpriteRenderer>(16);
+    private readonly List<GameObject> pooledTrees = new List<GameObject>();
+    private readonly List<GameObject> pooledRocks = new List<GameObject>();
+    private readonly List<GameObject> pooledBushes = new List<GameObject>();
     private bool isPoolInitialized = false;
 
     private void Awake()
@@ -36,7 +54,63 @@ public class ChunkDecorator : MonoBehaviour
             decorParent = parentGo.transform;
         }
 
-        // 1. Tạo Pool Cây Cối (Trees)
+        if (useSinglePineTreeMode)
+        {
+            InitializePineTreePool(decorParent);
+            return;
+        }
+
+        InitializeLegacyPools(decorParent);
+    }
+
+    private void InitializePineTreePool(Transform decorParent)
+    {
+        int totalCount = Mathf.Max(1, gridColumns) * Mathf.Max(1, gridRows);
+        int obstacleLayer = LayerMask.NameToLayer("Obstacle");
+
+        for (int i = 0; i < totalCount; i++)
+        {
+            GameObject treeGo = new GameObject($"PineTree_{i}");
+            treeGo.transform.SetParent(decorParent, false);
+            treeGo.tag = "Obstacle";
+            if (obstacleLayer >= 0)
+            {
+                treeGo.layer = obstacleLayer;
+            }
+
+            SpriteRenderer sr = treeGo.AddComponent<SpriteRenderer>();
+            sr.sprite = pineTreeSprite;
+            sr.color = treeTint;
+            sr.sortingOrder = treeSortingOrder;
+
+            if (addTrunkCollider)
+            {
+                CircleCollider2D oldCircle = treeGo.GetComponent<CircleCollider2D>();
+                if (oldCircle != null)
+                {
+                    if (Application.isPlaying) Destroy(oldCircle);
+                    else DestroyImmediate(oldCircle);
+                }
+
+                BoxCollider2D boxCol = treeGo.GetComponent<BoxCollider2D>();
+                if (boxCol == null) boxCol = treeGo.AddComponent<BoxCollider2D>();
+                boxCol.isTrigger = false;
+                boxCol.size = trunkColliderSize;
+                boxCol.offset = trunkColliderOffset;
+            }
+
+            YSortOrder ySort = treeGo.AddComponent<YSortOrder>();
+            ySort.IsStatic = true;
+            ySort.YOffset = 0f;
+
+            treeGo.SetActive(false);
+            pooledPineTrees.Add(treeGo);
+            pooledPineRenderers.Add(sr);
+        }
+    }
+
+    private void InitializeLegacyPools(Transform decorParent)
+    {
         if (treePrefabs != null && treePrefabs.Length > 0)
         {
             for (int i = 0; i < maxTrees; i++)
@@ -59,7 +133,6 @@ public class ChunkDecorator : MonoBehaviour
             }
         }
 
-        // 2. Tạo Pool Tảng Đá (Rocks)
         for (int i = 0; i < maxRocks; i++)
         {
             GameObject rockGo = new GameObject($"Decor_Rock_{i}");
@@ -76,7 +149,7 @@ public class ChunkDecorator : MonoBehaviour
             CircleCollider2D col = rockGo.AddComponent<CircleCollider2D>();
             col.isTrigger = false;
             col.radius = 0.22f;
-            col.offset = new Vector2(0f, 0f);
+            col.offset = Vector2.zero;
 
             YSortOrder ySort = rockGo.AddComponent<YSortOrder>();
             ySort.IsStatic = true;
@@ -86,7 +159,6 @@ public class ChunkDecorator : MonoBehaviour
             pooledRocks.Add(rockGo);
         }
 
-        // 3. Tạo Pool Bụi Cây & Rêu Phong (Bushes / Foliage)
         for (int i = 0; i < maxBushes; i++)
         {
             GameObject bushGo = new GameObject($"Decor_Bush_{i}");
@@ -99,7 +171,6 @@ public class ChunkDecorator : MonoBehaviour
             }
             sr.color = new Color(0.7f, 0.85f, 0.75f, 1f);
 
-            // Bụi rậm mỏng có thể đi xuyên qua để tránh cản trở di chuyển
             YSortOrder ySort = bushGo.AddComponent<YSortOrder>();
             ySort.IsStatic = true;
             ySort.YOffset = 0f;
@@ -109,32 +180,114 @@ public class ChunkDecorator : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Trang trí khối bản đồ theo thuật toán Pseudo-Random Seed dựa trên tọa độ khối (chunkCoord).
-    /// Đảm bảo tính nhất quán (deterministic): quay lại cùng tọa độ sẽ thấy cây cối ở vị trí cũ!
-    /// </summary>
     public void Decorate(Vector2 chunkCoord)
+    {
+        Decorate(new Vector2Int(Mathf.RoundToInt(chunkCoord.x), Mathf.RoundToInt(chunkCoord.y)));
+    }
+
+    /// <summary>
+    /// Trang trí khối bản đồ theo tọa độ chunk (Zero-Allocation khi useSinglePineTreeMode = true).
+    /// </summary>
+    public void Decorate(Vector2Int chunkCoord)
     {
         InitializePool();
 
-        // Ẩn toàn bộ pool trước khi phân bố lại
+        if (useSinglePineTreeMode)
+        {
+            DecoratePineGrid(chunkCoord);
+            return;
+        }
+
+        DecorateLegacy(chunkCoord);
+    }
+
+    private void DecoratePineGrid(Vector2Int chunkCoord)
+    {
+        int cols = Mathf.Max(1, gridColumns);
+        int rows = Mathf.Max(1, gridRows);
+        float cellW = chunkSize / cols;
+        float cellH = chunkSize / rows;
+        float half = chunkSize * 0.5f;
+        float clearDistSqr = spawnClearRadius * spawnClearRadius;
+        float chunkOriginX = chunkCoord.x * chunkSize;
+        float chunkOriginY = chunkCoord.y * chunkSize;
+
+        for (int row = 0; row < rows; row++)
+        {
+            for (int col = 0; col < cols; col++)
+            {
+                int index = row * cols + col;
+                if (index >= pooledPineTrees.Count) break;
+
+                GameObject treeObj = pooledPineTrees[index];
+                if (treeObj == null) continue;
+
+                float baseX = -half + (col + 0.5f) * cellW;
+                float baseY = -half + (row + 0.5f) * cellH;
+
+                float jitterX = (HashToFloat01(chunkCoord.x, chunkCoord.y, index, 1) * 2f - 1f) * (cellW * cellJitterRatio);
+                float jitterY = (HashToFloat01(chunkCoord.x, chunkCoord.y, index, 2) * 2f - 1f) * (cellH * cellJitterRatio);
+
+                Vector3 localPos = new Vector3(baseX + jitterX, baseY + jitterY, 0f);
+                float worldX = chunkOriginX + localPos.x;
+                float worldY = chunkOriginY + localPos.y;
+
+                if ((worldX * worldX + worldY * worldY) < clearDistSqr)
+                {
+                    if (treeObj.activeSelf) treeObj.SetActive(false);
+                    continue;
+                }
+
+                treeObj.transform.localPosition = localPos;
+                float scale = Mathf.Lerp(treeScaleMin, treeScaleMax, HashToFloat01(chunkCoord.x, chunkCoord.y, index, 3));
+                treeObj.transform.localScale = new Vector3(scale, scale, 1f);
+
+                SpriteRenderer sr = pooledPineRenderers[index];
+                if (sr != null)
+                {
+                    if (sr.sprite == null && pineTreeSprite != null) sr.sprite = pineTreeSprite;
+                    sr.flipX = HashToFloat01(chunkCoord.x, chunkCoord.y, index, 4) > 0.5f;
+                }
+
+                if (!treeObj.activeSelf) treeObj.SetActive(true);
+
+                YSortOrder ySort = treeObj.GetComponent<YSortOrder>();
+                if (ySort != null) ySort.UpdateSortingOrder();
+            }
+        }
+    }
+
+    private static float HashToFloat01(int cx, int cy, int cellIndex, int salt)
+    {
+        unchecked
+        {
+            uint h = 2166136261u;
+            h = (h ^ (uint)cx) * 16777619u;
+            h = (h ^ (uint)cy) * 16777619u;
+            h = (h ^ (uint)cellIndex) * 16777619u;
+            h = (h ^ (uint)salt) * 16777619u;
+            h ^= h >> 13;
+            h *= 1274126177u;
+            h ^= h >> 16;
+            return (h & 0x00FFFFFFu) / 16777216f;
+        }
+    }
+
+    private void DecorateLegacy(Vector2Int chunkCoord)
+    {
         foreach (var t in pooledTrees) if (t != null) t.SetActive(false);
         foreach (var r in pooledRocks) if (r != null) r.SetActive(false);
         foreach (var b in pooledBushes) if (b != null) b.SetActive(false);
 
-        // Trường hợp đặc biệt: Khối xuất phát (0, 0)
-        // Chừa khoảng trống an toàn xung quanh nhân vật (bán kính 8m) để bắt đầu trận đấu thoải mái
-        if (chunkCoord == Vector2.zero)
+        if (chunkCoord == Vector2Int.zero)
         {
             DecorateSpawnChunk();
             return;
         }
 
-        // Tạo seed ngẫu nhiên duy nhất cho tọa độ khối này
-        int seed = ((Mathf.RoundToInt(chunkCoord.x) * 73856093) ^ (Mathf.RoundToInt(chunkCoord.y) * 19349663)) & 0x7FFFFFFF;
+        int seed = ((chunkCoord.x * 73856093) ^ (chunkCoord.y * 19349663)) & 0x7FFFFFFF;
         System.Random rng = new System.Random(seed);
 
-        // Chia khối 30x30 thành 9 ô lưới phụ (Sub-cells) 10x10 để ngăn vật cản đè nhau
         List<Vector2> subCells = new List<Vector2>
         {
             new Vector2(-10f, 10f), new Vector2(0f, 10f), new Vector2(10f, 10f),
@@ -142,7 +295,6 @@ public class ChunkDecorator : MonoBehaviour
             new Vector2(-10f, -10f),new Vector2(0f, -10f),new Vector2(10f, -10f)
         };
 
-        // Trộn ngẫu nhiên các ô lưới
         for (int i = 0; i < subCells.Count; i++)
         {
             int swapIdx = rng.Next(i, subCells.Count);
@@ -151,7 +303,6 @@ public class ChunkDecorator : MonoBehaviour
 
         int cellIdx = 0;
 
-        // 1. Phân bố Cây Cối (2 đến 3 cây mỗi khối)
         int treeCount = rng.Next(2, Mathf.Min(4, pooledTrees.Count + 1));
         for (int i = 0; i < treeCount && i < pooledTrees.Count && cellIdx < subCells.Count; i++)
         {
@@ -161,20 +312,14 @@ public class ChunkDecorator : MonoBehaviour
             Vector2 basePos = subCells[cellIdx++];
             float jitterX = (float)(rng.NextDouble() * 3.0 - 1.5);
             float jitterY = (float)(rng.NextDouble() * 3.0 - 1.5);
-            Vector3 localPos = new Vector3(basePos.x + jitterX, basePos.y + jitterY, 0f);
-
-            tree.transform.localPosition = localPos;
+            tree.transform.localPosition = new Vector3(basePos.x + jitterX, basePos.y + jitterY, 0f);
             float scale = 0.65f + (float)(rng.NextDouble() * 0.12f);
             bool flipX = rng.Next(0, 2) == 1;
             tree.transform.localScale = new Vector3(flipX ? -scale : scale, scale, 1f);
-
             tree.SetActive(true);
-
-            YSortOrder ySort = tree.GetComponent<YSortOrder>();
-            if (ySort != null) ySort.UpdateSortingOrder();
+            tree.GetComponent<YSortOrder>()?.UpdateSortingOrder();
         }
 
-        // 2. Phân bố Tảng Đá (1 đến 2 tảng đá mỗi khối)
         int rockCount = rng.Next(1, Mathf.Min(3, pooledRocks.Count + 1));
         for (int i = 0; i < rockCount && i < pooledRocks.Count && cellIdx < subCells.Count; i++)
         {
@@ -184,26 +329,19 @@ public class ChunkDecorator : MonoBehaviour
             Vector2 basePos = subCells[cellIdx++];
             float jitterX = (float)(rng.NextDouble() * 3.0 - 1.5);
             float jitterY = (float)(rng.NextDouble() * 3.0 - 1.5);
-            Vector3 localPos = new Vector3(basePos.x + jitterX, basePos.y + jitterY, 0f);
-
-            rock.transform.localPosition = localPos;
+            rock.transform.localPosition = new Vector3(basePos.x + jitterX, basePos.y + jitterY, 0f);
             float scale = 2.4f + (float)(rng.NextDouble() * 0.8f);
             bool flipX = rng.Next(0, 2) == 1;
             rock.transform.localScale = new Vector3(flipX ? -scale : scale, scale, 1f);
-
             SpriteRenderer sr = rock.GetComponent<SpriteRenderer>();
             if (sr != null && rockSprites != null && rockSprites.Length > 0)
             {
                 sr.sprite = rockSprites[rng.Next(0, rockSprites.Length)];
             }
-
             rock.SetActive(true);
-
-            YSortOrder ySort = rock.GetComponent<YSortOrder>();
-            if (ySort != null) ySort.UpdateSortingOrder();
+            rock.GetComponent<YSortOrder>()?.UpdateSortingOrder();
         }
 
-        // 3. Phân bố Bụi Cây (2 đến 3 bụi cây trang trí)
         int bushCount = rng.Next(2, Mathf.Min(4, pooledBushes.Count + 1));
         for (int i = 0; i < bushCount && i < pooledBushes.Count && cellIdx < subCells.Count; i++)
         {
@@ -213,29 +351,22 @@ public class ChunkDecorator : MonoBehaviour
             Vector2 basePos = subCells[cellIdx++];
             float jitterX = (float)(rng.NextDouble() * 4.0 - 2.0);
             float jitterY = (float)(rng.NextDouble() * 4.0 - 2.0);
-            Vector3 localPos = new Vector3(basePos.x + jitterX, basePos.y + jitterY, 0f);
-
-            bush.transform.localPosition = localPos;
+            bush.transform.localPosition = new Vector3(basePos.x + jitterX, basePos.y + jitterY, 0f);
             float scale = 2.2f + (float)(rng.NextDouble() * 0.6f);
             bool flipX = rng.Next(0, 2) == 1;
             bush.transform.localScale = new Vector3(flipX ? -scale : scale, scale, 1f);
-
             SpriteRenderer sr = bush.GetComponent<SpriteRenderer>();
             if (sr != null && bushSprites != null && bushSprites.Length > 0)
             {
                 sr.sprite = bushSprites[rng.Next(0, bushSprites.Length)];
             }
-
             bush.SetActive(true);
-
-            YSortOrder ySort = bush.GetComponent<YSortOrder>();
-            if (ySort != null) ySort.UpdateSortingOrder();
+            bush.GetComponent<YSortOrder>()?.UpdateSortingOrder();
         }
     }
 
     private void DecorateSpawnChunk()
     {
-        // Tại khối xuất phát, chỉ đặt 2 cây ở 2 góc xa để người chơi có bãi đất trống rộng rãi
         if (pooledTrees.Count >= 2)
         {
             GameObject tree1 = pooledTrees[0];
@@ -257,7 +388,6 @@ public class ChunkDecorator : MonoBehaviour
             }
         }
 
-        // Đặt 2 tảng đá ở góc
         if (pooledRocks.Count >= 2)
         {
             GameObject rock1 = pooledRocks[0];

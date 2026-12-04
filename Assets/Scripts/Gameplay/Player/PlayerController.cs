@@ -114,6 +114,11 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+    public void SetArenaClampEnabled(bool enabled)
+    {
+        clampToArena = enabled;
+    }
+
     public void StopMovement()
     {
         movement = Vector2.zero;

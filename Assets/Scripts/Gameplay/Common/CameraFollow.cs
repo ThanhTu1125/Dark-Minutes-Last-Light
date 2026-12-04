@@ -49,6 +49,11 @@ public class CameraFollow : MonoBehaviour
         transform.position = Vector3.Lerp(transform.position, desiredPosition, Time.deltaTime * smoothSpeed);
     }
 
+    public void SetArenaClampEnabled(bool enabled)
+    {
+        clampToBounds = enabled;
+    }
+
     public void SetTarget(Transform newTarget)
     {
         target = newTarget;

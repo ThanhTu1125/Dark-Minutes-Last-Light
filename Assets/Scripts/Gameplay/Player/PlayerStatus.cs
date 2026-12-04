@@ -12,7 +12,7 @@ public class PlayerStatus : MonoBehaviour
     [Header("Năng lượng & Tốc độ")]
     public int maxEnergy = 100;
     public int currentEnergy;
-    public float speed = 10f;
+    public float speed = 3.8f;
 
     [Header("Kinh nghiệm & Cấp độ")]
     public int currentExperience = 0;
