@@ -13,8 +13,18 @@ MonoBehaviour:
   m_Name: Upgrade_Damage
   m_EditorClassIdentifier: Assembly-CSharp::UpgradeData
   upgradeName: Power Shot
-  description: "T\u0103ng s\xE1t th\u01B0\u01A1ng v\u0169 kh\xED th\xEAm +2."
+  description: "T\u0103ng +2 s\xE1t th\u01B0\u01A1ng c\u01A1 b\u1EA3n cho m\u1ED7i
+    vi\xEAn \u0111\u1EA1n."
   icon: {fileID: 205068287921123855, guid: e53787bb7cc9e274490e6b9cbcaa0272, type: 3}
   accentColor: {r: 1, g: 0.35, b: 0.2, a: 1}
+  upgradeId: core_power_shot
+  tags: 07000000
+  maxRank: 5
+  isSynergy: 0
+  requiredUpgradeIds: []
+  statModifiers:
+  - statType: 2
+    modType: 100
+    value: 2
   upgradeType: 0
   value: 2

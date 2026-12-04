@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e97aec8845ef88d438152462819c61d7, type: 3}
+  m_Name: Upgrade_Fire_Pyromancer
+  m_EditorClassIdentifier: Assembly-CSharp::UpgradeData
+  upgradeName: "H\u1ECFa Thu\u1EADt S\u01B0"
+  description: "(C\u1EA7n: \u0110\u1EA1n Tro T\xE0n) T\u0103ng +25% s\xE1t th\u01B0\u01A1ng
+    v\xE0 +1 xuy\xEAn m\u1EE5c ti\xEAu."
+  icon: {fileID: 2426634458177238008, guid: e2020f38238c1a043908d71f1ff0818e, type: 3}
+  accentColor: {r: 1, g: 0.38, b: 0.15, a: 1}
+  upgradeId: fire_pyromancer
+  tags: 0100000007000000
+  maxRank: 2
+  isSynergy: 0
+  requiredUpgradeIds:
+  - fire_ember_rounds
+  statModifiers:
+  - statType: 2
+    modType: 200
+    value: 0.25
+  - statType: 10
+    modType: 100
+    value: 1
+  upgradeType: 0
+  value: 4

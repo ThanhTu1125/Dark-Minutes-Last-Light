@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e97aec8845ef88d438152462819c61d7, type: 3}
+  m_Name: Upgrade_Synergy_ThunderBlizzard
+  m_EditorClassIdentifier: Assembly-CSharp::UpgradeData
+  upgradeName: "B\xE3o Tuy\u1EBFt L\xF4i"
+  description: "C\u1ED9ng h\u01B0\u1EDFng L\xF4i + B\u0103ng: +25% t\u1ED1c b\u1EAFn,
+    +20% ch\xED m\u1EA1ng, +20% n\u1EA1p \u0111\u1EA1n, +2 t\u1EA7m h\xFAt."
+  icon: {fileID: -3010526868655703448, guid: 1cd7135741268984498c06e0f8ce61e7, type: 3}
+  accentColor: {r: 1, g: 0.84, b: 0.18, a: 1}
+  upgradeId: syn_thunder_blizzard
+  tags: 0b0000000200000003000000
+  maxRank: 1
+  isSynergy: 1
+  requiredUpgradeIds: []
+  statModifiers:
+  - statType: 3
+    modType: 200
+    value: 0.25
+  - statType: 5
+    modType: 100
+    value: 0.2
+  - statType: 4
+    modType: 200
+    value: 0.2
+  - statType: 7
+    modType: 100
+    value: 2
+  upgradeType: 3
+  value: 0.25

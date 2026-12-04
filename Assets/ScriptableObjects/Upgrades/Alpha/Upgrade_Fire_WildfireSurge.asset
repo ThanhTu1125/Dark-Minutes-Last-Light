@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e97aec8845ef88d438152462819c61d7, type: 3}
+  m_Name: Upgrade_Fire_WildfireSurge
+  m_EditorClassIdentifier: Assembly-CSharp::UpgradeData
+  upgradeName: "B\xF9ng Ch\xE1y"
+  description: "T\u0103ng +12% t\u1ED1c \u0111\u1ED9 b\u1EAFn v\xE0 +10% t\u1ED1c
+    \u0111\u1ED9 bay c\u1EE7a \u0111\u1EA1n."
+  icon: {fileID: -3138096133270340418, guid: c6a65b3b02b4047419d30880fc39fab5, type: 3}
+  accentColor: {r: 1, g: 0.38, b: 0.15, a: 1}
+  upgradeId: fire_wildfire_surge
+  tags: 01000000
+  maxRank: 3
+  isSynergy: 0
+  requiredUpgradeIds: []
+  statModifiers:
+  - statType: 3
+    modType: 200
+    value: 0.12
+  - statType: 9
+    modType: 200
+    value: 0.1
+  upgradeType: 3
+  value: 0.12

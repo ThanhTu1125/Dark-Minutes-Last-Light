@@ -159,10 +159,31 @@ public class UpgradeUIController : MonoBehaviour
                 UpgradeData up = choices[i];
                 cards[i].cardRoot.SetActive(true);
 
-                if (cards[i].titleText != null) cards[i].titleText.text = up.upgradeName;
-                if (cards[i].descText != null) cards[i].descText.text = up.description;
+                int currentRank = upgradeSystem != null ? upgradeSystem.GetUpgradeRank(up) : 0;
+                int nextRank = Mathf.Min(up.EffectiveMaxRank, currentRank + 1);
+
+                if (cards[i].titleText != null)
+                {
+                    cards[i].titleText.text = up.isSynergy
+                        ? $"[CỘNG HƯỞNG] {up.upgradeName}"
+                        : $"{up.upgradeName} (Cấp {nextRank}/{up.EffectiveMaxRank})";
+                }
+
+                if (cards[i].descText != null)
+                {
+                    string tagPrefix = BuildTagBadge(up.tags);
+                    cards[i].descText.text = string.IsNullOrEmpty(tagPrefix)
+                        ? up.description
+                        : $"{tagPrefix}\n{up.description}";
+                }
+
                 if (cards[i].iconImage != null && up.icon != null) cards[i].iconImage.sprite = up.icon;
-                if (cards[i].borderImage != null) cards[i].borderImage.color = up.accentColor;
+                if (cards[i].borderImage != null)
+                {
+                    cards[i].borderImage.color = (up.isSynergy && up.accentColor == Color.white)
+                        ? new Color(1f, 0.84f, 0.18f, 1f)
+                        : up.accentColor;
+                }
             }
             else
             {
@@ -171,6 +192,32 @@ public class UpgradeUIController : MonoBehaviour
         }
 
         panelRoot.SetActive(true);
+    }
+
+    private static string BuildTagBadge(List<UpgradeTag> tags)
+    {
+        if (tags == null || tags.Count == 0) return string.Empty;
+
+        System.Text.StringBuilder sb = null;
+        for (int i = 0; i < tags.Count; i++)
+        {
+            UpgradeTag tag = tags[i];
+            if (tag == UpgradeTag.None || tag == UpgradeTag.Synergy) continue;
+
+            if (sb == null)
+            {
+                sb = new System.Text.StringBuilder("[");
+            }
+            else
+            {
+                sb.Append(" • ");
+            }
+            sb.Append(tag);
+        }
+
+        if (sb == null) return string.Empty;
+        sb.Append(']');
+        return sb.ToString();
     }
 
     private void HandleUpgradeFlowClosed()

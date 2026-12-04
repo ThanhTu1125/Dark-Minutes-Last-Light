@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e97aec8845ef88d438152462819c61d7, type: 3}
+  m_Name: Upgrade_Lightning_Overcharge
+  m_EditorClassIdentifier: Assembly-CSharp::UpgradeData
+  upgradeName: "Qu\xE1 T\u1EA3i \u0110i\u1EC7n"
+  description: "T\u0103ng +10% t\u1EF7 l\u1EC7 ch\xED m\u1EA1ng v\xE0 +15% t\u1ED1c
+    \u0111\u1ED9 \u0111\u1EA1n."
+  icon: {fileID: -4064201951803164179, guid: 24b5592da26c10741a9ee90940cb43ef, type: 3}
+  accentColor: {r: 0.35, g: 0.85, b: 1, a: 1}
+  upgradeId: lightning_overcharge
+  tags: 0200000005000000
+  maxRank: 3
+  isSynergy: 0
+  requiredUpgradeIds: []
+  statModifiers:
+  - statType: 5
+    modType: 100
+    value: 0.1
+  - statType: 9
+    modType: 200
+    value: 0.15
+  upgradeType: 5
+  value: 2

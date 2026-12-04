@@ -13,9 +13,17 @@ MonoBehaviour:
   m_Name: Upgrade_MaxHealth
   m_EditorClassIdentifier: Assembly-CSharp::UpgradeData
   upgradeName: Iron Skin
-  description: "T\u0103ng m\xE1u t\u1ED1i \u0111a th\xEAm +20 v\xE0 h\u1ED3i l\u01B0\u1EE3ng
-    m\xE1u t\u01B0\u01A1ng \u1EE9ng."
+  description: "T\u0103ng +1 Tim t\u1ED1i \u0111a v\xE0 h\u1ED3i ngay 1 Tim."
   icon: {fileID: 21300000, guid: 8b111111222233334444555566667788, type: 3}
   accentColor: {r: 1, g: 0.28, b: 0.45, a: 1}
+  upgradeId: core_iron_skin
+  tags: 08000000
+  maxRank: 3
+  isSynergy: 0
+  requiredUpgradeIds: []
+  statModifiers:
+  - statType: 0
+    modType: 100
+    value: 1
   upgradeType: 2
-  value: 20
+  value: 1

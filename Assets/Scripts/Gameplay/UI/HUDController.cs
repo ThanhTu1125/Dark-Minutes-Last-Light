@@ -51,6 +51,14 @@ public class HUDController : MonoBehaviour
     private float targetHealthFill = 1f;
     private float targetXpFill = 0f;
 
+    private readonly System.Collections.Generic.List<Image> runtimeHearts = new System.Collections.Generic.List<Image>();
+    private bool isRuntimeHeartsInitialized;
+    private bool hasCachedHeartLayout;
+    private Vector2 heartBaseStartPos;
+    private Vector2 heartBaseStep;
+    private Vector2 initialHeartTextPos;
+    private bool hasCachedHeartTextPos;
+
     private void Start()
     {
         // 1. Tự động tìm PlayerStatus & GameTimer nếu chưa gán thủ công
@@ -186,6 +194,9 @@ public class HUDController : MonoBehaviour
         heartFullSprite = fullSprite;
         heartEmptySprite = emptySprite;
         heartText = text;
+        isRuntimeHeartsInitialized = false;
+        hasCachedHeartLayout = false;
+        hasCachedHeartTextPos = false;
     }
 
     public void UpdateHealthUI(float current, float max)
@@ -195,31 +206,43 @@ public class HUDController : MonoBehaviour
 
         int currentHearts = Mathf.RoundToInt(current);
         int maxHearts = Mathf.RoundToInt(max);
+        int targetMaxHearts = Mathf.Clamp(maxHearts, 1, 10);
+
+        EnsureRuntimeHearts(targetMaxHearts);
 
         // Cập nhật từng Trái Tim trên giao diện HUD
-        if (heartImages != null && heartImages.Count > 0)
+        if (runtimeHearts.Count > 0)
         {
-            for (int i = 0; i < heartImages.Count; i++)
+            for (int i = 0; i < runtimeHearts.Count; i++)
             {
-                if (heartImages[i] == null) continue;
+                Image heartImg = runtimeHearts[i];
+                if (heartImg == null) continue;
+
+                bool isVisible = i < targetMaxHearts;
+                if (heartImg.gameObject.activeSelf != isVisible)
+                {
+                    heartImg.gameObject.SetActive(isVisible);
+                }
+
+                if (!isVisible) continue;
 
                 if (i < currentHearts)
                 {
-                    if (heartFullSprite != null) heartImages[i].sprite = heartFullSprite;
-                    heartImages[i].color = Color.white;
-                    heartImages[i].transform.localScale = Vector3.one;
+                    if (heartFullSprite != null) heartImg.sprite = heartFullSprite;
+                    heartImg.color = Color.white;
+                    heartImg.transform.localScale = Vector3.one;
                 }
                 else
                 {
-                    if (heartEmptySprite != null) heartImages[i].sprite = heartEmptySprite;
-                    heartImages[i].color = new Color(1f, 1f, 1f, 0.35f);
-                    heartImages[i].transform.localScale = Vector3.one * 0.9f;
+                    if (heartEmptySprite != null) heartImg.sprite = heartEmptySprite;
+                    heartImg.color = new Color(1f, 1f, 1f, 0.35f);
+                    heartImg.transform.localScale = Vector3.one * 0.9f;
                 }
             }
 
-            if (currentHearts == 1 && heartImages.Count > 0 && heartImages[0] != null)
+            if (currentHearts == 1 && runtimeHearts[0] != null && runtimeHearts[0].gameObject.activeInHierarchy)
             {
-                StartCoroutine(HeartPulseRoutine(heartImages[0].transform));
+                StartCoroutine(HeartPulseRoutine(runtimeHearts[0].transform));
             }
         }
 
@@ -231,6 +254,99 @@ public class HUDController : MonoBehaviour
         if (healthText != null)
         {
             healthText.text = $"HP  {currentHearts} / {maxHearts}";
+        }
+    }
+
+    private void EnsureRuntimeHearts(int targetMaxHearts)
+    {
+        if (!isRuntimeHeartsInitialized)
+        {
+            runtimeHearts.Clear();
+            if (heartImages != null)
+            {
+                for (int i = 0; i < heartImages.Count; i++)
+                {
+                    if (heartImages[i] != null && !runtimeHearts.Contains(heartImages[i]))
+                    {
+                        runtimeHearts.Add(heartImages[i]);
+                    }
+                }
+            }
+            isRuntimeHeartsInitialized = true;
+        }
+
+        if (runtimeHearts.Count == 0) return;
+
+        Image templateHeart = runtimeHearts[runtimeHearts.Count - 1];
+        if (templateHeart == null) return;
+
+        Transform parent = templateHeart.transform.parent;
+        RectTransform firstRect = runtimeHearts[0].rectTransform;
+
+        if (!hasCachedHeartLayout && firstRect != null)
+        {
+            heartBaseStartPos = firstRect.anchoredPosition;
+            if (runtimeHearts.Count >= 2 && runtimeHearts[1] != null)
+            {
+                heartBaseStep = runtimeHearts[1].rectTransform.anchoredPosition - heartBaseStartPos;
+            }
+            else
+            {
+                heartBaseStep = new Vector2(firstRect.sizeDelta.x + 6f, 0f);
+            }
+            hasCachedHeartLayout = true;
+        }
+
+        if (!hasCachedHeartTextPos && heartText != null)
+        {
+            initialHeartTextPos = heartText.rectTransform.anchoredPosition;
+            hasCachedHeartTextPos = true;
+        }
+
+        while (runtimeHearts.Count < targetMaxHearts)
+        {
+            Image clone = Instantiate(templateHeart, parent);
+            clone.name = $"HeartSlot_{runtimeHearts.Count + 1}";
+            clone.transform.localScale = templateHeart.transform.localScale;
+            clone.rectTransform.sizeDelta = templateHeart.rectTransform.sizeDelta;
+            runtimeHearts.Add(clone);
+        }
+
+        // Nếu parent không dùng LayoutGroup, tự dàn hàng ngang đều đặn và tránh đè HeartCountText
+        LayoutGroup layoutGroup = parent != null ? parent.GetComponent<LayoutGroup>() : null;
+        if (layoutGroup == null && firstRect != null)
+        {
+            Vector2 step = heartBaseStep;
+            float minStepX = Mathf.Max(24f, firstRect.sizeDelta.x * 0.78f);
+
+            if (targetMaxHearts > 1 && heartText != null && heartText.transform.parent == parent)
+            {
+                float availableSpan = initialHeartTextPos.x - 10f - heartBaseStartPos.x - firstRect.sizeDelta.x;
+                float neededSpan = (targetMaxHearts - 1) * heartBaseStep.x;
+                if (neededSpan > availableSpan && availableSpan > 0f)
+                {
+                    step.x = Mathf.Max(minStepX, availableSpan / (targetMaxHearts - 1));
+                }
+            }
+
+            for (int i = 0; i < targetMaxHearts && i < runtimeHearts.Count; i++)
+            {
+                if (runtimeHearts[i] != null)
+                {
+                    runtimeHearts[i].rectTransform.anchoredPosition = heartBaseStartPos + step * i;
+                }
+            }
+
+            if (heartText != null && heartText.transform.parent == parent && hasCachedHeartTextPos)
+            {
+                float lastHeartRight = heartBaseStartPos.x + step.x * (targetMaxHearts - 1) + firstRect.sizeDelta.x;
+                Vector2 textPos = initialHeartTextPos;
+                if (lastHeartRight + 10f > textPos.x)
+                {
+                    textPos.x = lastHeartRight + 10f;
+                }
+                heartText.rectTransform.anchoredPosition = textPos;
+            }
         }
     }
 
@@ -270,18 +386,17 @@ public class HUDController : MonoBehaviour
     private void HandlePlayerDeath()
     {
         isGameRunning = false;
-        if (heartImages != null)
+        for (int i = 0; i < runtimeHearts.Count; i++)
         {
-            foreach (var h in heartImages)
+            Image h = runtimeHearts[i];
+            if (h != null && h.gameObject.activeSelf)
             {
-                if (h != null)
-                {
-                    if (heartEmptySprite != null) h.sprite = heartEmptySprite;
-                    h.color = new Color(0.4f, 0.4f, 0.4f, 0.25f);
-                }
+                if (heartEmptySprite != null) h.sprite = heartEmptySprite;
+                h.color = new Color(0.4f, 0.4f, 0.4f, 0.25f);
             }
         }
-        if (heartText != null) heartText.text = "0 / 3 (DEAD)";
+        int maxHearts = playerStatus != null ? Mathf.Max(1, playerStatus.maxHealth) : 3;
+        if (heartText != null) heartText.text = $"0 / {maxHearts} (DEAD)";
         if (healthText != null) healthText.text = "HP  0 / DEAD";
         targetHealthFill = 0f;
     }

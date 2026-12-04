@@ -2532,7 +2532,21 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a87f065511891db4cbaa9468161f612d, type: 2}
   - {fileID: 11400000, guid: 2736b54dbeecef04f8a28d9c81dff7b4, type: 2}
   - {fileID: 11400000, guid: 38756a86a8f1e654fab8c11b2bcac1fa, type: 2}
+  - {fileID: 11400000, guid: a24bae80c99ecd147b5c8651721710ee, type: 2}
+  - {fileID: 11400000, guid: 75acdb07326cf5341b58e48132bf1604, type: 2}
+  - {fileID: 11400000, guid: 0d4e98af21fd06546a91e4cea0576056, type: 2}
+  - {fileID: 11400000, guid: e5ef1fc8ca331e14180ca22996ee6fcc, type: 2}
+  - {fileID: 11400000, guid: f8b685b533d04f240901e1cf83ced30a, type: 2}
+  - {fileID: 11400000, guid: 389194200ae90644a9e837b848ef6f2c, type: 2}
+  - {fileID: 11400000, guid: 529fade621da9f54b981173458383dfb, type: 2}
+  - {fileID: 11400000, guid: bdcb7b60ece9b1f4c8379d39c42b510f, type: 2}
+  - {fileID: 11400000, guid: 0a1e0fbea7f05544ab5d0a198e55e037, type: 2}
   choicesPerLevelUp: 3
+  synergyRules:
+  - {fileID: 11400000, guid: 5d51a6e0634e96743a3cfa44616d8c0e, type: 2}
+  - {fileID: 11400000, guid: 20862fb0a08d172488188a2867240033, type: 2}
+  - {fileID: 11400000, guid: 2ad69ca0a9627f746ac6d72ca1c77234, type: 2}
+  prioritizeEligibleSynergy: 1
   enableLogs: 1
 --- !u!1 &293966684
 GameObject:

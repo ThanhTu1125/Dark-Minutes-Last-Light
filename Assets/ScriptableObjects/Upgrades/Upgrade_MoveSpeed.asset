@@ -13,8 +13,21 @@ MonoBehaviour:
   m_Name: Upgrade_MoveSpeed
   m_EditorClassIdentifier: Assembly-CSharp::UpgradeData
   upgradeName: Quick Step
-  description: "T\u0103ng t\u1ED1c \u0111\u1ED9 di chuy\u1EC3n th\xEAm +0.5."
+  description: "T\u0103ng +0.8 t\u1ED1c \u0111\u1ED9 di chuy\u1EC3n v\xE0 +10% t\u1ED1c
+    \u0111\u1ED9 n\u1EA1p \u0111\u1EA1n."
   icon: {fileID: -3379138698806023275, guid: 6bfff64dbcb503442af9bf031b3aecd0, type: 3}
   accentColor: {r: 0.35, g: 1, b: 0.55, a: 1}
+  upgradeId: core_quick_step
+  tags: 0900000006000000
+  maxRank: 4
+  isSynergy: 0
+  requiredUpgradeIds: []
+  statModifiers:
+  - statType: 1
+    modType: 100
+    value: 0.8
+  - statType: 4
+    modType: 200
+    value: 0.1
   upgradeType: 1
-  value: 0.5
+  value: 0.8
