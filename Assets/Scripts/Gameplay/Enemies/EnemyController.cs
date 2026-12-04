@@ -41,6 +41,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
 
     // EVENT KẾT NỐI VỚI THÀNH VIÊN 2 (OBJECT POOL & ESSENCE DROP)
     public static event Action<Vector3, int, bool> OnEnemyDied;
+    public static event Action<Vector3, float, DamageType, bool> OnEnemyDamaged;
 
     private void Awake()
     {
@@ -208,6 +209,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         if (isDead) return;
 
         currentHealth -= damage.Amount;
+        OnEnemyDamaged?.Invoke(transform.position, damage.Amount, damage.Type, false);
 
         StopAllCoroutines();
         StartCoroutine(FlashRed());

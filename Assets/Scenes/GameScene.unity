@@ -314,6 +314,10 @@ MonoBehaviour:
     initialSize: 15
   - prefab: {fileID: 2383746291928377089, guid: 4c33fcd67b5c96e4aa35eeaa9ebd9c01, type: 3}
     initialSize: 10
+  - prefab: {fileID: 5817086376190097809, guid: 0d0ad8988dfc00e47b7e8f3af9b0cb3f, type: 3}
+    initialSize: 60
+  - prefab: {fileID: 564864198647879683, guid: 52169a31e61eb894a99623124c9dc8f4, type: 3}
+    initialSize: 40
 --- !u!4 &69281485
 Transform:
   m_ObjectHideFlags: 0
@@ -511,7 +515,7 @@ Tilemap:
   m_TileColorArray: []
   m_TileObjectToInstantiateArray: []
   m_AnimationFrameRate: 1
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 0.32, g: 0.36, b: 0.46, a: 1}
   m_Origin: {x: 0, y: 0, z: 0}
   m_Size: {x: 0, y: 0, z: 1}
   m_TileAnchor: {x: 0.5, y: 0.5, z: 0}
@@ -8558,7 +8562,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1144716391
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8998,7 +9002,7 @@ Camera:
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 1
-  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
+  m_BackGroundColor: {r: 0.06, g: 0.07, b: 0.11, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -9991,6 +9995,7 @@ Transform:
   - {fileID: 1973408807}
   - {fileID: 289969509}
   - {fileID: 1174293427}
+  - {fileID: 1363230753}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1315881917
@@ -10682,6 +10687,61 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1353197625}
   m_CullTransparentMesh: 1
+--- !u!1 &1363230752
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1363230753}
+  - component: {fileID: 1363230754}
+  m_Layer: 0
+  m_Name: DamageTextManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1363230753
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1363230752}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1310278539}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1363230754
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1363230752}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a361ac8ad91e29542bdce4afa8c9a91d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DamageTextManager
+  poolManager: {fileID: 69281484}
+  damageTextPrefab: {fileID: 564864198647879683, guid: 52169a31e61eb894a99623124c9dc8f4, type: 3}
+  spawnOffset: {x: 0, y: 0.55, z: 0}
+  positionJitter: 0.2
+  normalColor: {r: 1, g: 1, b: 1, a: 1}
+  critColor: {r: 1, g: 0.88, b: 0.2, a: 1}
+  fireColor: {r: 1, g: 0.45, b: 0.15, a: 1}
+  iceColor: {r: 0.35, g: 0.88, b: 1, a: 1}
+  lightningColor: {r: 0.65, g: 0.92, b: 1, a: 1}
+  curseVoidColor: {r: 0.82, g: 0.42, b: 1, a: 1}
+  poisonColor: {r: 0.45, g: 1, b: 0.45, a: 1}
 --- !u!1 &1397762259
 GameObject:
   m_ObjectHideFlags: 0
@@ -11351,7 +11411,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1413116886
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12814,7 +12874,7 @@ Tilemap:
   m_TileColorArray: []
   m_TileObjectToInstantiateArray: []
   m_AnimationFrameRate: 1
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 0.32, g: 0.36, b: 0.46, a: 1}
   m_Origin: {x: 0, y: 0, z: 0}
   m_Size: {x: 0, y: 0, z: 1}
   m_TileAnchor: {x: 0.5, y: 0.5, z: 0}
@@ -13007,7 +13067,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1630057763
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -15656,6 +15716,18 @@ PrefabInstance:
     - target: {fileID: 929916033438377769, guid: 4ba7914c08f065d4fba8fb955b054dbe, type: 3}
       propertyPath: m_Name
       value: Grid
+      objectReference: {fileID: 0}
+    - target: {fileID: 3835567689568718077, guid: 4ba7914c08f065d4fba8fb955b054dbe, type: 3}
+      propertyPath: m_Color.b
+      value: 0.46
+      objectReference: {fileID: 0}
+    - target: {fileID: 3835567689568718077, guid: 4ba7914c08f065d4fba8fb955b054dbe, type: 3}
+      propertyPath: m_Color.g
+      value: 0.36
+      objectReference: {fileID: 0}
+    - target: {fileID: 3835567689568718077, guid: 4ba7914c08f065d4fba8fb955b054dbe, type: 3}
+      propertyPath: m_Color.r
+      value: 0.32
       objectReference: {fileID: 0}
     - target: {fileID: 7712666999908483745, guid: 4ba7914c08f065d4fba8fb955b054dbe, type: 3}
       propertyPath: m_LocalPosition.x

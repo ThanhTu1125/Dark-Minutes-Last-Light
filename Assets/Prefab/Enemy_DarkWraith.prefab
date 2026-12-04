@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 4146593652488068600}
   - component: {fileID: 466288385303189376}
   - component: {fileID: 345589052739044629}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Enemy_DarkWraith
   m_TagString: Enemy
   m_Icon: {fileID: 0}
@@ -169,10 +169,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 183fac9f1b7a0bb4a8a9b4ca3fedeef3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyController
+  enemyData: {fileID: 0}
   maxHealth: 120
   moveSpeed: 2.8
   touchDamage: 20
   damageCooldown: 0.5
   expReward: 40
   healthDropChance: 0.08
+  isElite: 0
   enemyName: "U H\u1ED3n (Dark Wraith)"
+  clampToArena: 0
+  arenaMin: {x: -20, y: -20}
+  arenaMax: {x: 20, y: 20}

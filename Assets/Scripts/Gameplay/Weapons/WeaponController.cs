@@ -223,7 +223,9 @@ public class WeaponController : MonoBehaviour
         // Ưu tiên instantiate hoặc lấy từ Pool nếu đã thiết lập
         if (bulletPrefab != null)
         {
-            bulletGo = Instantiate(bulletPrefab, position, Quaternion.identity);
+            bulletGo = ObjectPoolManager.Instance != null
+                ? ObjectPoolManager.Instance.Spawn(bulletPrefab, position, Quaternion.identity)
+                : Instantiate(bulletPrefab, position, Quaternion.identity);
         }
         else
         {
