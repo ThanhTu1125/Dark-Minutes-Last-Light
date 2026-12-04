@@ -4822,6 +4822,52 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!1 &667196842
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 667196843}
+  - component: {fileID: 667196844}
+  m_Layer: 0
+  m_Name: CombatEventDebugMonitor
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &667196843
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 667196842}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1310278539}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &667196844
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 667196842}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: db5b77744ad1fa1479c3f3178e2504ba, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CombatEventDebugMonitor
+  enableEventLogs: 1
+  enableTestHotkeys: 1
 --- !u!1001 &669432406
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -5502,6 +5548,7 @@ GameObject:
   - component: {fileID: 732827194}
   - component: {fileID: 732827199}
   - component: {fileID: 732827200}
+  - component: {fileID: 732827201}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -5868,6 +5915,24 @@ MonoBehaviour:
   precision: 10
   yOffset: -0.3
   isStatic: 0
+--- !u!114 &732827201
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 732827189}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eea600a1200240c4bb880d1be8637dcc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerStatsContainer
+  playerStatus: {fileID: 732827193}
+  weaponController: {fileID: 732827199}
+  defaultCritChance: 0.05
+  defaultCritDamage: 1.5
+  defaultPickupRadius: 2.8
+  defaultMaxAmmo: 12
 --- !u!1001 &765740632
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -9996,6 +10061,7 @@ Transform:
   - {fileID: 289969509}
   - {fileID: 1174293427}
   - {fileID: 1363230753}
+  - {fileID: 667196843}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1315881917

@@ -26,6 +26,7 @@ public class UpgradeSystem : MonoBehaviour
 
     private readonly Queue<int> pendingLevelUps = new Queue<int>();
     private readonly List<UpgradeData> currentChoices = new List<UpgradeData>();
+    private PlayerStatsContainer statsContainer;
     private bool isChoosingUpgrade;
     private bool isSubscribed;
 
@@ -176,19 +177,26 @@ public class UpgradeSystem : MonoBehaviour
         isChoosingUpgrade = false;
 
         ResolveReferences();
-        if (playerStatus != null && hasCachedBaseStats)
+        if (statsContainer != null)
         {
-            playerStatus.speed = baseMoveSpeed;
-            playerStatus.maxHealth = baseMaxHealth;
-            playerStatus.currentHealth = Mathf.Min(playerStatus.currentHealth, playerStatus.maxHealth);
+            statsContainer.RemoveAllModifiersFromSource(this);
         }
-
-        if (weaponController != null)
+        else
         {
-            if (Mathf.Abs(appliedDamageTotal) > 0.0001f) weaponController.AddDamage(-appliedDamageTotal);
-            if (Mathf.Abs(appliedCooldownTotal) > 0.0001f) weaponController.ReduceCooldown(-appliedCooldownTotal);
-            if (appliedPierceTotal != 0) weaponController.AddPierce(-appliedPierceTotal);
-            if (Mathf.Abs(appliedProjectileSpeedTotal) > 0.0001f) weaponController.AddProjectileSpeed(-appliedProjectileSpeedTotal);
+            if (playerStatus != null && hasCachedBaseStats)
+            {
+                playerStatus.speed = baseMoveSpeed;
+                playerStatus.maxHealth = baseMaxHealth;
+                playerStatus.currentHealth = Mathf.Min(playerStatus.currentHealth, playerStatus.maxHealth);
+            }
+
+            if (weaponController != null)
+            {
+                if (Mathf.Abs(appliedDamageTotal) > 0.0001f) weaponController.AddDamage(-appliedDamageTotal);
+                if (Mathf.Abs(appliedCooldownTotal) > 0.0001f) weaponController.ReduceCooldown(-appliedCooldownTotal);
+                if (appliedPierceTotal != 0) weaponController.AddPierce(-appliedPierceTotal);
+                if (Mathf.Abs(appliedProjectileSpeedTotal) > 0.0001f) weaponController.AddProjectileSpeed(-appliedProjectileSpeedTotal);
+            }
         }
 
         appliedDamageTotal = 0f;
@@ -302,6 +310,42 @@ public class UpgradeSystem : MonoBehaviour
 
     private bool ApplyStatToPlayer(UpgradeData upgrade)
     {
+        if (statsContainer != null)
+        {
+            switch (upgrade.upgradeType)
+            {
+                case UpgradeType.Damage:
+                    statsContainer.AddModifier(StatType.Damage, new StatModifier(upgrade.value, StatModType.Flat, this));
+                    return true;
+
+                case UpgradeType.MoveSpeed:
+                    statsContainer.AddModifier(StatType.MoveSpeed, new StatModifier(upgrade.value, StatModType.Flat, this));
+                    return true;
+
+                case UpgradeType.MaxHealth:
+                    int hpMod = Mathf.Max(1, Mathf.RoundToInt(upgrade.value));
+                    statsContainer.AddModifier(StatType.MaxHP, new StatModifier(hpMod, StatModType.Flat, this));
+                    return true;
+
+                case UpgradeType.AttackSpeed:
+                    statsContainer.AddModifier(StatType.FireRate, new StatModifier(upgrade.value, StatModType.PercentAdd, this));
+                    return true;
+
+                case UpgradeType.Pierce:
+                    int pierceMod = Mathf.Max(1, Mathf.RoundToInt(upgrade.value));
+                    statsContainer.AddModifier(StatType.Pierce, new StatModifier(pierceMod, StatModType.Flat, this));
+                    return true;
+
+                case UpgradeType.ProjectileSpeed:
+                    statsContainer.AddModifier(StatType.ProjectileSpeed, new StatModifier(upgrade.value, StatModType.Flat, this));
+                    return true;
+
+                default:
+                    Debug.LogWarning($"[UpgradeSystem] Chưa hỗ trợ UpgradeType: {upgrade.upgradeType}");
+                    return false;
+            }
+        }
+
         switch (upgrade.upgradeType)
         {
             case UpgradeType.Damage:
@@ -419,6 +463,13 @@ public class UpgradeSystem : MonoBehaviour
         if (weaponController == null)
         {
             weaponController = FindFirstObjectByType<WeaponController>();
+        }
+
+        if (statsContainer == null)
+        {
+            statsContainer = PlayerStatsContainer.Instance != null
+                ? PlayerStatsContainer.Instance
+                : FindFirstObjectByType<PlayerStatsContainer>();
         }
     }
 

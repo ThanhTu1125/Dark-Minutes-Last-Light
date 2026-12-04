@@ -17,6 +17,7 @@ public class Projectile : MonoBehaviour, IPoolable
 
     private Vector2 moveDirection;
     private GameObject sourceOwner;
+    private bool isCrit;
     private bool isInitialized = false;
     private float lifeTimer = 0f;
     private Collider2D col;
@@ -38,7 +39,8 @@ public class Projectile : MonoBehaviour, IPoolable
         int pierce,
         DamageType type,
         GameObject owner,
-        float maxRange = 15f)
+        float maxRange = 15f,
+        bool crit = false)
     {
         moveDirection = direction.normalized;
         damage = dmg;
@@ -47,6 +49,7 @@ public class Projectile : MonoBehaviour, IPoolable
         pierceCount = Mathf.Max(1, pierce);
         damageType = type;
         sourceOwner = owner;
+        isCrit = crit;
         lifetime = spd > 0.01f ? (maxRange / spd) : 2f;
         lifeTimer = 0f;
         isInitialized = true;
@@ -65,6 +68,7 @@ public class Projectile : MonoBehaviour, IPoolable
     public void OnSpawnFromPool()
     {
         lifeTimer = 0f;
+        isCrit = false;
         isInitialized = true;
         if (col != null)
         {
@@ -127,7 +131,7 @@ public class Projectile : MonoBehaviour, IPoolable
 
         if (damageable != null)
         {
-            DamageInfo damageInfo = new DamageInfo(damage, damageType, knockback, moveDirection, sourceOwner);
+            DamageInfo damageInfo = new DamageInfo(damage, damageType, knockback, moveDirection, sourceOwner, isCrit);
             damageable.TakeDamage(damageInfo);
 
             pierceCount--;

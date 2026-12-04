@@ -35,6 +35,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
     private Color originalColor;
     private Rigidbody2D rb;
     private Collider2D col;
+    private GameObject lastDamageSource;
 
     public bool IsDead => isDead;
     public bool IsElite => isElite;
@@ -105,6 +106,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         isDead = false;
         currentHealth = maxHealth;
         lastDamageTime = 0f;
+        lastDamageSource = null;
 
         if (col != null) col.enabled = true;
         if (spriteRenderer != null) spriteRenderer.color = originalColor;
@@ -208,8 +210,10 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
     {
         if (isDead) return;
 
+        lastDamageSource = damage.Source;
         currentHealth -= damage.Amount;
-        OnEnemyDamaged?.Invoke(transform.position, damage.Amount, damage.Type, false);
+        OnEnemyDamaged?.Invoke(transform.position, damage.Amount, damage.Type, damage.IsCrit);
+        CombatEventBus.RaiseHit(new HitEventContext(damage.Source, gameObject, transform.position, damage.Amount, damage.Type, damage.IsCrit, true));
 
         StopAllCoroutines();
         StartCoroutine(FlashRed());
@@ -245,6 +249,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
 
         // BẮN SỰ KIỆN ĐỂ THÀNH VIÊN 2 (OBJECT POOL) SINH ESSENCE/ITEM
         OnEnemyDied?.Invoke(transform.position, expReward, isElite);
+        CombatEventBus.RaiseKill(new KillEventContext(lastDamageSource, gameObject, transform.position, expReward, isElite, false));
 
         // Trả quái về Object Pool
         OnReturnToPool();

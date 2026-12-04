@@ -55,6 +55,7 @@ public class WeaponController : MonoBehaviour
     private float fireTimer = 0f;
     private Vector2 aimDirection = Vector2.right;
     private Vector3 initialHolderLocalPos;
+    private PlayerStatsContainer statsContainer;
 
     public Vector2 AimDirection => aimDirection;
     public WeaponDataSO CurrentWeapon => currentWeaponData;
@@ -82,6 +83,7 @@ public class WeaponController : MonoBehaviour
 
     private void Awake()
     {
+        statsContainer = GetComponent<PlayerStatsContainer>();
         AutoWireMissingReferences();
         if (weaponHolder != null)
         {
@@ -97,6 +99,11 @@ public class WeaponController : MonoBehaviour
 
     private void Start()
     {
+        if (statsContainer == null) statsContainer = GetComponent<PlayerStatsContainer>();
+        if (statsContainer != null && currentWeaponData != null)
+        {
+            statsContainer.SyncWeaponBaseStats(currentWeaponData);
+        }
         ApplyCurrentWeaponVisuals();
     }
 
@@ -175,7 +182,8 @@ public class WeaponController : MonoBehaviour
         {
             Shoot();
             float baseInterval = currentWeaponData != null ? currentWeaponData.fireRate : 0.35f;
-            float actualInterval = Mathf.Max(0.05f, baseInterval * (1f - cooldownReductionPercent));
+            float fireRateMult = statsContainer != null ? Mathf.Max(0.1f, statsContainer.GetValue(StatType.FireRate)) : 1f;
+            float actualInterval = Mathf.Max(0.05f, (baseInterval * (1f - cooldownReductionPercent)) / fireRateMult);
             fireTimer = actualInterval;
         }
     }
@@ -185,23 +193,49 @@ public class WeaponController : MonoBehaviour
         if (currentWeaponData == null) return;
 
         Transform spawnPoint = firePoint != null ? firePoint : (weaponPivot != null ? weaponPivot : transform);
-        int totalProjectiles = Mathf.Max(1, currentWeaponData.projectileCount + extraProjectiles);
         float spread = currentWeaponData.spreadAngle;
+
+        int totalProjectiles;
+        float baseDmg;
+        float actualSpeed;
+        int actualPierce;
+        float critChance;
+        float critDamage;
+
+        if (statsContainer != null)
+        {
+            totalProjectiles = Mathf.Max(1, statsContainer.GetIntValue(StatType.ProjectileCount) + extraProjectiles);
+            baseDmg = (statsContainer.GetValue(StatType.Damage) + bonusDamage) * (1f + bonusDamagePercent);
+            actualSpeed = statsContainer.GetValue(StatType.ProjectileSpeed) + bonusProjectileSpeed;
+            actualPierce = Mathf.Max(1, statsContainer.GetIntValue(StatType.Pierce) + extraPierce);
+            critChance = statsContainer.GetValue(StatType.CritChance);
+            critDamage = statsContainer.GetValue(StatType.CritDamage);
+        }
+        else
+        {
+            totalProjectiles = Mathf.Max(1, currentWeaponData.projectileCount + extraProjectiles);
+            baseDmg = (currentWeaponData.damage + bonusDamage) * (1f + bonusDamagePercent);
+            actualSpeed = currentWeaponData.bulletSpeed + bonusProjectileSpeed;
+            actualPierce = Mathf.Max(1, currentWeaponData.pierceCount + extraPierce);
+            critChance = 0f;
+            critDamage = 1.5f;
+        }
 
         float startAngle = -spread * 0.5f;
         float angleStep = totalProjectiles > 1 ? (spread / (totalProjectiles - 1)) : 0f;
-
-        float baseDmg = (currentWeaponData.damage + bonusDamage) * (1f + bonusDamagePercent);
-        float actualSpeed = currentWeaponData.bulletSpeed + bonusProjectileSpeed;
-        int actualPierce = currentWeaponData.pierceCount + extraPierce;
 
         for (int i = 0; i < totalProjectiles; i++)
         {
             float currentAngleOffset = totalProjectiles > 1 ? (startAngle + i * angleStep) : 0f;
             Vector2 shotDir = Quaternion.Euler(0f, 0f, currentAngleOffset) * aimDirection;
 
-            SpawnSingleBullet(spawnPoint.position, shotDir, baseDmg, actualSpeed, actualPierce);
+            bool isCrit = critChance > 0f && Random.value < critChance;
+            float bulletDmg = isCrit ? baseDmg * critDamage : baseDmg;
+
+            SpawnSingleBullet(spawnPoint.position, shotDir, bulletDmg, actualSpeed, actualPierce, isCrit);
         }
+
+        CombatEventBus.RaiseShoot(new WeaponEventContext(gameObject, spawnPoint.position, aimDirection, 1, 1));
 
         // Hiệu ứng giật lùi (Recoil)
         if (weaponHolder != null)
@@ -216,7 +250,7 @@ public class WeaponController : MonoBehaviour
         }
     }
 
-    private void SpawnSingleBullet(Vector3 position, Vector2 direction, float dmg, float spd, int pierce)
+    private void SpawnSingleBullet(Vector3 position, Vector2 direction, float dmg, float spd, int pierce, bool isCrit = false)
     {
         GameObject bulletGo = null;
 
@@ -249,7 +283,8 @@ public class WeaponController : MonoBehaviour
             pierce,
             currentWeaponData.damageType,
             gameObject,
-            currentWeaponData.range
+            currentWeaponData.range,
+            isCrit
         );
     }
 
@@ -294,6 +329,10 @@ public class WeaponController : MonoBehaviour
     {
         if (newWeapon == null) return;
         currentWeaponData = newWeapon;
+        if (statsContainer != null)
+        {
+            statsContainer.SyncWeaponBaseStats(currentWeaponData);
+        }
         ApplyCurrentWeaponVisuals();
     }
 
@@ -302,6 +341,10 @@ public class WeaponController : MonoBehaviour
         if (currentWeaponData == null)
         {
             CreateDefaultPistolData();
+        }
+        if (statsContainer != null && currentWeaponData != null)
+        {
+            statsContainer.SyncWeaponBaseStats(currentWeaponData);
         }
     }
 

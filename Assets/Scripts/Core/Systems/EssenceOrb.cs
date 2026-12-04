@@ -110,8 +110,11 @@ public class EssenceOrb : MonoBehaviour, IPoolable
         }
 
         float distance = Vector2.Distance(transform.position, playerTransform.position);
+        float activeMagnetRadius = PlayerStatsContainer.Instance != null
+            ? PlayerStatsContainer.Instance.GetValue(StatType.PickupRadius)
+            : magnetRadius;
 
-        if (isForceMagnetized || distance <= magnetRadius)
+        if (isForceMagnetized || distance <= activeMagnetRadius)
         {
             float speed = isForceMagnetized ? magnetSpeed * 1.6f : magnetSpeed;
             transform.position = Vector3.MoveTowards(

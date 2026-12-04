@@ -29,6 +29,7 @@ public class PlayerStatus : MonoBehaviour
     private float moveSpeedBonusPercent = 0f;
     private float healthRegenPerSecond = 0f;
     private float regenTimer = 0f;
+    private PlayerStatsContainer statsContainer;
 
     public bool IsInvincible
     {
@@ -36,7 +37,7 @@ public class PlayerStatus : MonoBehaviour
         set => isDashInvincible = value;
     }
 
-    public float EffectiveSpeed => speed * (1f + moveSpeedBonusPercent);
+    public float EffectiveSpeed => (statsContainer != null ? statsContainer.GetValue(StatType.MoveSpeed) : speed) * (1f + moveSpeedBonusPercent);
 
     // Events kết nối với UI (Thành viên 3) và GameManager (Thành viên 2)
     public event Action<float, float> OnHealthChanged;
@@ -47,6 +48,7 @@ public class PlayerStatus : MonoBehaviour
 
     private void Awake()
     {
+        statsContainer = GetComponent<PlayerStatsContainer>();
         maxHealth = Mathf.Max(1, maxHealth);
         currentHealth = maxHealth;
         currentLevel = Mathf.Max(1, currentLevel);
@@ -78,6 +80,7 @@ public class PlayerStatus : MonoBehaviour
         currentHealth = Mathf.Clamp(currentHealth, 0, maxHealth);
 
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        CombatEventBus.RaiseTakeDamage(new PlayerDamageEventContext(gameObject, null, heartsLost, currentHealth, maxHealth));
 
         if (currentHealth <= 0)
         {
@@ -92,7 +95,33 @@ public class PlayerStatus : MonoBehaviour
     public void Heal(float amount)
     {
         if (isDead || amount <= 0f) return;
+        float beforeHealth = currentHealth;
         currentHealth = Mathf.Clamp(currentHealth + amount, 0, maxHealth);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+
+        float actualHealed = currentHealth - beforeHealth;
+        if (actualHealed > 0f)
+        {
+            CombatEventBus.RaiseHeal(new PlayerHealEventContext(gameObject, actualHealed, currentHealth, maxHealth));
+        }
+    }
+
+    public void SyncMaxHealthFromStat(int newMaxHp, bool healIncrease = true)
+    {
+        int clampedMax = Mathf.Max(1, newMaxHp);
+        int delta = clampedMax - maxHealth;
+        if (delta == 0) return;
+
+        maxHealth = clampedMax;
+        if (healIncrease && delta > 0)
+        {
+            currentHealth = Mathf.Min(maxHealth, currentHealth + delta);
+        }
+        else
+        {
+            currentHealth = Mathf.Min(currentHealth, maxHealth);
+        }
+
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
 
