@@ -8,6 +8,7 @@ public struct DamageInfo
     public Vector2 KnockbackDirection;// Hướng lực đẩy khi trúng đòn, tính theo Vector2
     public GameObject Source;//Đối tượng gây ra sát thương
     public bool IsCrit;
+    public bool IsProjectileHit;
 
     public DamageInfo(
         float amount,
@@ -15,7 +16,8 @@ public struct DamageInfo
         float knockback,
         Vector2 knockbackDirection,
         GameObject source = null,
-        bool isCrit = false)
+        bool isCrit = false,
+        bool isProjectileHit = true)
     {
         Amount = amount;
         Type = type;
@@ -23,5 +25,6 @@ public struct DamageInfo
         KnockbackDirection = knockbackDirection.normalized; // Tự động chuẩn hóa Vector hướng
         Source = source;
         IsCrit = isCrit;
+        IsProjectileHit = isProjectileHit;
     }
 }

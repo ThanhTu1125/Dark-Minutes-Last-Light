@@ -75,7 +75,7 @@ public class GolemBossBehavior : MonoBehaviour
 
     private void Update()
     {
-        if (enemy == null || enemy.IsDead || Time.timeScale <= 0.001f)
+        if (enemy == null || enemy.IsDead || enemy.IsFrozen || Time.timeScale <= 0.001f)
         {
             return;
         }

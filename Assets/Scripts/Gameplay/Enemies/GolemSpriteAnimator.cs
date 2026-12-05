@@ -41,6 +41,7 @@ public class GolemSpriteAnimator : MonoBehaviour
     private bool isOneShotLocked;
 
     public AnimState CurrentState => currentState;
+    public bool IsAnimationPaused { get; set; }
 
     private void Awake()
     {
@@ -51,6 +52,11 @@ public class GolemSpriteAnimator : MonoBehaviour
     private void Update()
     {
         if (Time.timeScale <= 0.001f)
+        {
+            return;
+        }
+
+        if (IsAnimationPaused && !isDeadState)
         {
             return;
         }
@@ -86,6 +92,7 @@ public class GolemSpriteAnimator : MonoBehaviour
 
     public void ResetAnimator()
     {
+        IsAnimationPaused = false;
         isDeadState = false;
         isOneShotLocked = false;
         isMoving = false;

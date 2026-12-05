@@ -159,6 +159,7 @@ GameObject:
   - component: {fileID: 1308750044446491262}
   - component: {fileID: 953188925509933343}
   - component: {fileID: 5928318183675786430}
+  - component: {fileID: 8139062121639749838}
   m_Layer: 9
   m_Name: Enemy_EliteGolem
   m_TagString: Enemy
@@ -459,3 +460,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5aa651dbb5a61994c801263ef14517ba, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PooledObject
+--- !u!114 &8139062121639749838
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6668609042781935119}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9ff4bf231dfb30f40a1f3b366df34531, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DarkMinutes.Runtime::StatusEffectController
+  config: {fileID: 11400000, guid: a6ba2a5f7bd8d9f428290a8e46f6feb4, type: 2}

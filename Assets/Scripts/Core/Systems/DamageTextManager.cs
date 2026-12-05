@@ -89,6 +89,11 @@ public class DamageTextManager : MonoBehaviour
         }
     }
 
+    public void ShowStatusText(Vector3 worldPos, string label, Color color, float scaleMultiplier = 1.15f)
+    {
+        ShowCustomText(worldPos, label, color, scaleMultiplier);
+    }
+
     public void ShowCustomText(Vector3 worldPos, string message, Color color, float scaleMultiplier = 1f)
     {
         if (damageTextPrefab == null || string.IsNullOrEmpty(message))

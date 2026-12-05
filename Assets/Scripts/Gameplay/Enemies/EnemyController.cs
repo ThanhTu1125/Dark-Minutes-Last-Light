@@ -44,6 +44,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
     private GameObject lastDamageSource;
     private GolemSpriteAnimator golemAnimator;
     private GolemBossBehavior bossBehavior;
+    private StatusEffectController statusEffectController;
     private Coroutine flashCoroutine;
     private Coroutine deathCoroutine;
 
@@ -56,6 +57,10 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
     public Transform TargetPlayer => targetPlayer;
     public PlayerStatus TargetPlayerStatus => playerStatus;
     public bool ExternalMovementOverride { get; set; }
+    public float StatusSpeedMultiplier { get; set; } = 1f;
+    public bool IsFrozen => StatusSpeedMultiplier <= 0.001f;
+    public Color StatusTint { get; set; } = Color.white;
+    public StatusEffectController StatusEffects => ResolveStatusEffectController();
 
     // EVENT KẾT NỐI VỚI THÀNH VIÊN 2 (OBJECT POOL & ESSENCE DROP) & BOSS UI (A3)
     public static event Action<Vector3, int, bool> OnEnemyDied;
@@ -73,6 +78,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         col = GetComponent<Collider2D>();
         golemAnimator = GetComponent<GolemSpriteAnimator>();
         bossBehavior = GetComponent<GolemBossBehavior>();
+        statusEffectController = GetComponent<StatusEffectController>();
 
         if (enemyData != null)
         {
@@ -181,6 +187,8 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
 
         isDead = false;
         ExternalMovementOverride = false;
+        StatusSpeedMultiplier = 1f;
+        StatusTint = Color.white;
         currentHealth = maxHealth;
         lastDamageTime = 0f;
         lastDamageSource = null;
@@ -189,6 +197,8 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         if (spriteRenderer != null) spriteRenderer.color = originalColor;
         if (golemAnimator != null) golemAnimator.ResetAnimator();
         if (bossBehavior != null) bossBehavior.ResetBehavior();
+        StatusEffectController statusCtrl = ResolveStatusEffectController();
+        if (statusCtrl != null) statusCtrl.ResetAllStatuses();
 
         FindPlayer();
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
@@ -199,9 +209,21 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         StopActiveCoroutines();
         isDead = true;
         ExternalMovementOverride = false;
+        StatusSpeedMultiplier = 1f;
+        StatusTint = Color.white;
         if (col != null) col.enabled = false;
         if (bossBehavior != null) bossBehavior.AbortImmediately();
+        StatusEffectController statusCtrl = ResolveStatusEffectController();
+        if (statusCtrl != null) statusCtrl.ResetAllStatuses();
         gameObject.SetActive(false);
+    }
+
+    public void RefreshVisualColor()
+    {
+        if (spriteRenderer != null && flashCoroutine == null)
+        {
+            spriteRenderer.color = originalColor * StatusTint;
+        }
     }
 
     private void FindPlayer()
@@ -237,12 +259,22 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
 
     private void MoveTowardsPlayer()
     {
+        float effectiveSpeed = moveSpeed * Mathf.Clamp01(StatusSpeedMultiplier);
+        if (effectiveSpeed <= 0.001f)
+        {
+            if (golemAnimator != null)
+            {
+                golemAnimator.SetMoving(false);
+            }
+            return;
+        }
+
         Vector2 dir = (targetPlayer.position - transform.position);
         bool moved = false;
         if (dir.sqrMagnitude > 0.01f)
         {
             Vector2 moveDir = dir.normalized;
-            float stepDistance = moveSpeed * Time.deltaTime;
+            float stepDistance = effectiveSpeed * Time.deltaTime;
             moved = true;
 
             if (!ignoreObstacles)
@@ -255,7 +287,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
                     Vector2 slideDir = new Vector2(-normal.y, normal.x);
                     if (Vector2.Dot(slideDir, moveDir) < 0f) slideDir = -slideDir;
 
-                    transform.position += (Vector3)(slideDir * (moveSpeed * 0.85f * Time.deltaTime));
+                    transform.position += (Vector3)(slideDir * (effectiveSpeed * 0.85f * Time.deltaTime));
                 }
                 else
                 {
@@ -321,7 +353,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         currentHealth = Mathf.Max(0f, currentHealth - damage.Amount);
         OnEnemyDamaged?.Invoke(transform.position, damage.Amount, damage.Type, damage.IsCrit);
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
-        CombatEventBus.RaiseHit(new HitEventContext(damage.Source, gameObject, transform.position, damage.Amount, damage.Type, damage.IsCrit, true));
+        CombatEventBus.RaiseHit(new HitEventContext(damage.Source, gameObject, transform.position, damage.Amount, damage.Type, damage.IsCrit, damage.IsProjectileHit));
 
         if (golemAnimator != null)
         {
@@ -348,6 +380,14 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         {
             Die();
         }
+        else
+        {
+            StatusEffectController statusCtrl = ResolveStatusEffectController();
+            if (statusCtrl != null)
+            {
+                statusCtrl.NotifyDamageTaken(damage.Amount, damage.Source, damage.Type);
+            }
+        }
     }
 
     private IEnumerator FlashRed()
@@ -356,7 +396,7 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         {
             spriteRenderer.color = new Color(1f, 0.25f, 0.25f, 1f);
             yield return new WaitForSeconds(0.09f);
-            spriteRenderer.color = originalColor;
+            spriteRenderer.color = originalColor * StatusTint;
         }
         flashCoroutine = null;
     }
@@ -366,6 +406,8 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         if (isDead) return;
         isDead = true;
         ExternalMovementOverride = false;
+        StatusSpeedMultiplier = 1f;
+        StatusTint = Color.white;
 
         // Tắt ngay collider, dừng AI Boss & ẩn vòng cảnh báo để tránh Player dính sát thương trong deathDelay
         if (col != null) col.enabled = false;
@@ -385,6 +427,9 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         CombatEventBus.RaiseKill(new KillEventContext(lastDamageSource, gameObject, transform.position, expReward, isElite, isBoss));
         OnDeathStarted?.Invoke(this);
 
+        StatusEffectController statusCtrl = ResolveStatusEffectController();
+        if (statusCtrl != null) statusCtrl.ResetAllStatuses();
+
         if (deathDelay > 0.01f && gameObject.activeInHierarchy)
         {
             if (deathCoroutine != null)
@@ -396,6 +441,15 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         }
 
         CompleteDeathAndReturn();
+    }
+
+    private StatusEffectController ResolveStatusEffectController()
+    {
+        if (statusEffectController == null)
+        {
+            statusEffectController = GetComponent<StatusEffectController>();
+        }
+        return statusEffectController;
     }
 
     private IEnumerator DelayedDeathReturnRoutine(float delay)

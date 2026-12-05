@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e97aec8845ef88d438152462819c61d7, type: 3}
+  m_Name: Upgrade_Curse_HexMark
+  m_EditorClassIdentifier: DarkMinutes.Runtime::UpgradeData
+  upgradeName: "\u1EA4n Nguy\u1EC1n R\u1EE7a"
+  description: "\u0110\xF2n \u0111\xE1nh g\u1EAFn d\u1EA5u Curse n\u1ED5 sau 0.85s
+    g\xE2y s\xE1t th\u01B0\u01A1ng l\u1EDBn; t\u0103ng +10% s\xE1t th\u01B0\u01A1ng."
+  icon: {fileID: -4281727917570966188, guid: e61100b369946bc4e9652c5cd582f15b, type: 3}
+  accentColor: {r: 0.8, g: 0.42, b: 1, a: 1}
+  upgradeId: curse_hex_mark
+  tags: 04000000
+  maxRank: 3
+  isSynergy: 0
+  requiredUpgradeIds: []
+  statModifiers:
+  - statType: 2
+    modType: 200
+    value: 0.1
+  upgradeType: 0
+  value: 2
