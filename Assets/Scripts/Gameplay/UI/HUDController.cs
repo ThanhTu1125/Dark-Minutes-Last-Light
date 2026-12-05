@@ -43,6 +43,9 @@ public class HUDController : MonoBehaviour
     private bool isFinalWaveActive = false;
     private bool isBossActive = false;
     private bool isUsingGameTimer = false;
+    private bool isSubscribedToGameManager = false;
+    private bool hasTimedAnnouncement = false;
+    private float announcementTimer = 0f;
 
     public float CurrentSurvivalTime => isUsingGameTimer && gameTimer != null
         ? gameTimer.ElapsedTime
@@ -104,6 +107,7 @@ public class HUDController : MonoBehaviour
 
             gameTimer.OnTimerUpdated += HandleGameTimerUpdated;
             gameTimer.OnFinalWaveReached += HandleFinalWaveReached;
+            gameTimer.OnBossPhaseReached += HandleBossPhaseReached;
             gameTimer.OnVictoryReached += HandleVictoryReached;
 
             HandleGameTimerUpdated(gameTimer.RemainingTime);
@@ -113,6 +117,12 @@ public class HUDController : MonoBehaviour
             currentSurvivalTime = 0f;
             currentRemainingTime = targetSurvivalSeconds;
             UpdateTimerDisplay();
+        }
+
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.OnGameStateChanged += HandleGameStateChanged;
+            isSubscribedToGameManager = true;
         }
     }
 
@@ -131,7 +141,14 @@ public class HUDController : MonoBehaviour
         {
             gameTimer.OnTimerUpdated -= HandleGameTimerUpdated;
             gameTimer.OnFinalWaveReached -= HandleFinalWaveReached;
+            gameTimer.OnBossPhaseReached -= HandleBossPhaseReached;
             gameTimer.OnVictoryReached -= HandleVictoryReached;
+        }
+
+        if (isSubscribedToGameManager && GameManager.Instance != null)
+        {
+            GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
+            isSubscribedToGameManager = false;
         }
     }
 
@@ -154,6 +171,20 @@ public class HUDController : MonoBehaviour
         // Chạy hiệu ứng trượt mượt mà cho thanh Máu và XP
         SmoothUpdateBars();
 
+        // Đếm ngược ẩn thông báo tạm thời (Elite / Boss / Phase 2)
+        if (hasTimedAnnouncement)
+        {
+            announcementTimer -= Time.deltaTime;
+            if (announcementTimer <= 0f)
+            {
+                hasTimedAnnouncement = false;
+                if (waveWarningText != null)
+                {
+                    waveWarningText.gameObject.SetActive(false);
+                }
+            }
+        }
+
         // Xử lý phím tắt test nhanh
         if (enableDebugHotkeys)
         {
@@ -166,6 +197,8 @@ public class HUDController : MonoBehaviour
         isGameRunning = true;
         isFinalWaveActive = false;
         isBossActive = false;
+        hasTimedAnnouncement = false;
+        announcementTimer = 0f;
         currentSurvivalTime = 0f;
         currentRemainingTime = gameTimer != null ? gameTimer.SurvivalDuration : targetSurvivalSeconds;
 
@@ -439,37 +472,72 @@ public class HUDController : MonoBehaviour
         UpdateTimerDisplay();
     }
 
+    public void ShowAnnouncement(string message, Color color, float duration = 3.5f)
+    {
+        if (waveWarningText == null || string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        waveWarningText.gameObject.SetActive(true);
+        waveWarningText.text = message;
+        waveWarningText.color = color;
+
+        if (duration > 0f)
+        {
+            hasTimedAnnouncement = true;
+            announcementTimer = duration;
+        }
+        else
+        {
+            hasTimedAnnouncement = false;
+            announcementTimer = 0f;
+        }
+    }
+
+    private void HandleGameStateChanged(GameState newState)
+    {
+        if (newState == GameState.BossPhase)
+        {
+            isBossActive = true;
+            UpdateTimerDisplay();
+        }
+        else if (newState == GameState.Playing)
+        {
+            isBossActive = false;
+            UpdateTimerDisplay();
+        }
+    }
+
     private void HandleFinalWaveReached()
     {
         if (isFinalWaveActive) return;
         isFinalWaveActive = true;
+        ShowAnnouncement("⚠ FINAL WAVE ⚠", new Color(1f, 0.25f, 0.25f, 1f), 4.0f);
+    }
 
-        if (waveWarningText != null)
-        {
-            waveWarningText.gameObject.SetActive(true);
-            waveWarningText.text = "⚠ FINAL WAVE ⚠";
-            waveWarningText.color = new Color(1f, 0.25f, 0.25f, 1f);
-        }
+    private void HandleBossPhaseReached()
+    {
+        isBossActive = true;
+        UpdateTimerDisplay();
     }
 
     private void HandleVictoryReached()
     {
         isBossActive = true;
-        if (waveWarningText != null)
-        {
-            waveWarningText.gameObject.SetActive(true);
-            waveWarningText.text = "SURVIVAL COMPLETE!";
-            waveWarningText.color = new Color(0.25f, 1f, 0.55f, 1f);
-        }
+        ShowAnnouncement("SURVIVAL COMPLETE!", new Color(0.25f, 1f, 0.55f, 1f), 0f);
     }
 
     private void UpdateTimerDisplay()
     {
         if (timerText == null) return;
 
-        if (isBossActive && !isUsingGameTimer)
+        bool inBossPhase = (GameManager.Instance != null && GameManager.Instance.IsBossPhase)
+            || (isBossActive && !isUsingGameTimer);
+
+        if (inBossPhase)
         {
-            timerText.text = "<color=#FF2222>BOSS: ECLIPSE GUARDIAN</color>";
+            timerText.text = "<color=#FF3322>BOSS FIGHT</color>";
             return;
         }
 
@@ -520,12 +588,12 @@ public class HUDController : MonoBehaviour
                 else if (gameTimer.ElapsedTime < duration - 5f)
                 {
                     gameTimer.SetElapsedTime(Mathf.Max(0f, duration - 3f));
-                    Debug.Log($"[HUD Debug] Nhảy tới {GameTimer.FormatTime(gameTimer.ElapsedTime)} (còn 3 giây tới Victory)");
+                    Debug.Log($"[HUD Debug] Nhảy tới {GameTimer.FormatTime(gameTimer.ElapsedTime)} (còn 3 giây tới Boss Phase)");
                 }
                 else
                 {
                     gameTimer.SetElapsedTime(duration);
-                    Debug.Log("[HUD Debug] Nhảy thẳng tới mốc Victory!");
+                    Debug.Log("[HUD Debug] Nhảy thẳng tới mốc Boss Phase!");
                 }
             }
             else

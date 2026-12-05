@@ -17,6 +17,9 @@ public class GameTimer : MonoBehaviour
     [Tooltip("Số giây trước khi kết thúc để kích hoạt cảnh báo Final Wave (mặc định 30 giây).")]
     [SerializeField, Min(0f)] private float finalWaveLeadSeconds = 30f;
 
+    [Tooltip("Bật để chuyển sang BossPhase khi chạm SurvivalDuration (Alpha A3). Tắt để Victory ngay như MVP.")]
+    [SerializeField] private bool triggerBossPhaseAtEnd = true;
+
     [Header("Debug")]
     [SerializeField] private bool enableLogs = true;
 
@@ -27,6 +30,7 @@ public class GameTimer : MonoBehaviour
     public float SurvivalDuration => survivalDuration;
     public float RemainingTime => Mathf.Max(0f, survivalDuration - ElapsedTime);
     public float FinalWaveThreshold => Mathf.Max(0f, survivalDuration - finalWaveLeadSeconds);
+    public bool TriggerBossPhaseAtEnd => triggerBossPhaseAtEnd;
     public bool IsFinished => isFinished;
 
     /// <summary>
@@ -45,7 +49,12 @@ public class GameTimer : MonoBehaviour
     public event Action OnFinalWaveReached;
 
     /// <summary>
-    /// Phát đúng 1 lần khi đạt đủ thời gian sinh tồn.
+    /// Phát đúng 1 lần khi chạm mốc SurvivalDuration và kích hoạt Boss Phase.
+    /// </summary>
+    public event Action OnBossPhaseReached;
+
+    /// <summary>
+    /// Phát đúng 1 lần khi đạt đủ thời gian sinh tồn (chế độ không có Boss Phase).
     /// </summary>
     public event Action OnVictoryReached;
 
@@ -98,7 +107,7 @@ public class GameTimer : MonoBehaviour
 
         if (ElapsedTime >= survivalDuration)
         {
-            CompleteSurvivalVictory();
+            HandleSurvivalDurationReached();
         }
     }
 
@@ -143,7 +152,7 @@ public class GameTimer : MonoBehaviour
 
         if (ElapsedTime >= survivalDuration)
         {
-            CompleteSurvivalVictory();
+            HandleSurvivalDurationReached();
         }
     }
 
@@ -186,14 +195,14 @@ public class GameTimer : MonoBehaviour
         }
     }
 
-    private void CompleteSurvivalVictory()
+    private void HandleSurvivalDurationReached()
     {
         if (isFinished)
         {
             return;
         }
 
-        // Tránh kích hoạt Victory nếu trận đấu vừa chuyển sang GameOver ở cùng thời điểm
+        // Tránh kích hoạt nếu trận đấu vừa chuyển trạng thái ở cùng thời điểm
         if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing)
         {
             return;
@@ -203,6 +212,22 @@ public class GameTimer : MonoBehaviour
         ElapsedTime = survivalDuration;
         GameSessionData.SurvivalTime = ElapsedTime;
         NotifyTimerListeners();
+
+        if (triggerBossPhaseAtEnd)
+        {
+            if (enableLogs)
+            {
+                Debug.Log($"[GameTimer] Đạt mốc sinh tồn ({FormatTime(survivalDuration)}) -> Kích hoạt BossPhase!");
+            }
+
+            OnBossPhaseReached?.Invoke();
+
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.EnterBossPhase();
+            }
+            return;
+        }
 
         if (enableLogs)
         {
@@ -232,16 +257,16 @@ public class GameTimer : MonoBehaviour
         Debug.Log($"[GameTimer] Jump -> {FormatTime(ElapsedTime)} (chuẩn bị Final Wave tại {FormatTime(FinalWaveThreshold)})");
     }
 
-    [ContextMenu("Test / Jump to Victory (-3s)")]
-    private void EditorTestJumpNearVictory()
+    [ContextMenu("Test / Jump to Boss Phase (-3s)")]
+    private void EditorTestJumpNearBossPhase()
     {
         float target = Mathf.Max(0f, survivalDuration - 3f);
         SetElapsedTime(target);
-        Debug.Log($"[GameTimer] Jump -> {FormatTime(ElapsedTime)} (còn 3 giây tới Victory)");
+        Debug.Log($"[GameTimer] Jump -> {FormatTime(ElapsedTime)} (còn 3 giây tới Boss Phase)");
     }
 
-    [ContextMenu("Test / Trigger Victory Now")]
-    private void EditorTestTriggerVictoryNow()
+    [ContextMenu("Test / Trigger Boss Phase Now")]
+    private void EditorTestTriggerBossPhaseNow()
     {
         SetElapsedTime(survivalDuration);
     }

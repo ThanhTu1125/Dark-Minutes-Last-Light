@@ -4,6 +4,7 @@ public enum GameState
     Playing,
     Paused,
     LevelUp,
+    BossPhase,
     GameOver,
     Victory
 }

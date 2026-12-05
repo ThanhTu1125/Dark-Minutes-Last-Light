@@ -138,7 +138,7 @@ public class GameOverUIController : MonoBehaviour
         {
             ShowDefeatPanel();
         }
-        else if (newState == GameState.Playing)
+        else if (newState == GameState.Playing || newState == GameState.BossPhase)
         {
             isGameOver = false;
             if (defeatPanel != null) defeatPanel.SetActive(false);
@@ -164,7 +164,7 @@ public class GameOverUIController : MonoBehaviour
 
         if (GameManager.Instance != null)
         {
-            if (GameManager.Instance.CurrentState == GameState.Playing)
+            if (GameManager.Instance.IsCombatActive)
             {
                 GameManager.Instance.GameOver();
             }
@@ -180,7 +180,7 @@ public class GameOverUIController : MonoBehaviour
 
         if (GameManager.Instance != null)
         {
-            if (GameManager.Instance.CurrentState == GameState.Playing)
+            if (GameManager.Instance.IsCombatActive)
             {
                 GameManager.Instance.Victory();
             }

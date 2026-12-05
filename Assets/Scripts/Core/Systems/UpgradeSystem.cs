@@ -297,7 +297,7 @@ public class UpgradeSystem : MonoBehaviour
 
         if (GameManager.Instance != null)
         {
-            if (GameManager.Instance.CurrentState == GameState.Playing)
+            if (GameManager.Instance.IsCombatActive)
             {
                 GameManager.Instance.EnterLevelUp();
             }

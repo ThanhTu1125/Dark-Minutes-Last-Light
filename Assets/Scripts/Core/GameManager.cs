@@ -24,16 +24,23 @@ public class GameManager : MonoBehaviour
     [SerializeField] private GameTimer gameTimer;
     [SerializeField] private ObjectPoolManager objectPoolManager;
     [SerializeField] private HUDController hudController;
+    [SerializeField] private BossPhaseManager bossPhaseManager;
+    [SerializeField] private BossArenaController bossArenaController;
+    [SerializeField] private BossHealthBarUI bossHealthBarUI;
+    [SerializeField] private PlayerController playerController;
 
     [Header("Debug")]
     [SerializeField] private bool enableStateLogs = true;
 
     private bool isSubscribedToPlayerDeath;
     private bool isRestarting;
+    private GameState resumeCombatState = GameState.Playing;
 
     public GameState CurrentState { get; private set; } = GameState.MainMenu;
 
-    public bool IsPlaying => CurrentState == GameState.Playing;
+    public bool IsBossPhase => CurrentState == GameState.BossPhase;
+    public bool IsCombatActive => CurrentState == GameState.Playing || CurrentState == GameState.BossPhase;
+    public bool IsPlaying => IsCombatActive;
     public bool IsGameEnded => CurrentState == GameState.GameOver || CurrentState == GameState.Victory;
 
     public event Action<GameState> OnGameStateChanged;
@@ -49,6 +56,7 @@ public class GameManager : MonoBehaviour
 
         Instance = this;
         CurrentState = GameState.MainMenu;
+        resumeCombatState = GameState.Playing;
         Time.timeScale = 1f;
         isRestarting = false;
 
@@ -78,7 +86,7 @@ public class GameManager : MonoBehaviour
     {
         if (allowEscapeToPause && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
-            if (CurrentState == GameState.Playing || CurrentState == GameState.Paused)
+            if (IsCombatActive || CurrentState == GameState.Paused)
             {
                 TogglePause();
             }
@@ -124,6 +132,11 @@ public class GameManager : MonoBehaviour
         GameState previousState = CurrentState;
         CurrentState = newState;
 
+        if (newState == GameState.Playing || newState == GameState.BossPhase)
+        {
+            resumeCombatState = newState;
+        }
+
         bool shouldPauseTime =
             newState == GameState.Paused ||
             newState == GameState.LevelUp ||
@@ -149,15 +162,25 @@ public class GameManager : MonoBehaviour
 
             GameState.Playing => to == GameState.Paused
                               || to == GameState.LevelUp
+                              || to == GameState.BossPhase
                               || to == GameState.GameOver
                               || to == GameState.Victory
                               || to == GameState.MainMenu,
 
+            GameState.BossPhase => to == GameState.Paused
+                                || to == GameState.LevelUp
+                                || to == GameState.Playing
+                                || to == GameState.GameOver
+                                || to == GameState.Victory
+                                || to == GameState.MainMenu,
+
             GameState.Paused => to == GameState.Playing
+                             || to == GameState.BossPhase
                              || to == GameState.MainMenu,
 
-            // Trong lúc chọn Upgrade (LevelUp) chỉ được quay lại Playing hoặc thoát về MainMenu
+            // Trong lúc chọn Upgrade (LevelUp) quay lại trạng thái chiến đấu trước đó hoặc thoát về MainMenu
             GameState.LevelUp => to == GameState.Playing
+                              || to == GameState.BossPhase
                               || to == GameState.MainMenu,
 
             // Đã kết thúc trận (GameOver/Victory) tuyệt đối không chuyển chéo sang trạng thái kết thúc còn lại
@@ -173,9 +196,19 @@ public class GameManager : MonoBehaviour
 
     public void StartGame() => ChangeState(GameState.Playing);
 
-    public void PauseGame()
+    public bool EnterBossPhase()
     {
         if (CurrentState == GameState.Playing)
+        {
+            return ChangeState(GameState.BossPhase);
+        }
+
+        return false;
+    }
+
+    public void PauseGame()
+    {
+        if (IsCombatActive)
         {
             ChangeState(GameState.Paused);
         }
@@ -185,13 +218,14 @@ public class GameManager : MonoBehaviour
     {
         if (CurrentState == GameState.Paused)
         {
-            ChangeState(GameState.Playing);
+            GameState target = resumeCombatState == GameState.BossPhase ? GameState.BossPhase : GameState.Playing;
+            ChangeState(target);
         }
     }
 
     public void TogglePause()
     {
-        if (CurrentState == GameState.Playing)
+        if (IsCombatActive)
         {
             PauseGame();
         }
@@ -203,7 +237,7 @@ public class GameManager : MonoBehaviour
 
     public void EnterLevelUp()
     {
-        if (CurrentState == GameState.Playing)
+        if (IsCombatActive)
         {
             ChangeState(GameState.LevelUp);
         }
@@ -213,7 +247,8 @@ public class GameManager : MonoBehaviour
     {
         if (CurrentState == GameState.LevelUp)
         {
-            ChangeState(GameState.Playing);
+            GameState target = resumeCombatState == GameState.BossPhase ? GameState.BossPhase : GameState.Playing;
+            ChangeState(target);
         }
     }
 
@@ -224,7 +259,7 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        if (CurrentState == GameState.Playing)
+        if (IsCombatActive)
         {
             ChangeState(GameState.GameOver);
         }
@@ -237,7 +272,7 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        if (CurrentState == GameState.Playing)
+        if (IsCombatActive)
         {
             ChangeState(GameState.Victory);
         }
@@ -261,6 +296,27 @@ public class GameManager : MonoBehaviour
         }
 
         GameSessionData.ResetStats();
+        resumeCombatState = GameState.Playing;
+
+        if (bossPhaseManager != null)
+        {
+            bossPhaseManager.ResetBossPhase();
+        }
+
+        if (bossArenaController != null)
+        {
+            bossArenaController.DeactivateArena();
+        }
+
+        if (playerController != null)
+        {
+            playerController.SetCircularArenaLock(false, Vector2.zero, 0f);
+        }
+
+        if (bossHealthBarUI != null)
+        {
+            bossHealthBarUI.HideAndReset();
+        }
 
         if (enemySpawner != null)
         {
@@ -356,8 +412,8 @@ public class GameManager : MonoBehaviour
             Debug.Log("[GameManager] Nhận sự kiện PlayerStatus.OnPlayerDied -> Kích hoạt GameOver!");
         }
 
-        // Nếu người chơi chết ngay khi đang ở LevelUp/Paused (trường hợp hiếm), vẫn đảm bảo không bị kẹt
-        if (CurrentState == GameState.Playing)
+        // Nếu người chơi chết ngay khi đang ở Playing/BossPhase
+        if (IsCombatActive)
         {
             GameOver();
         }
@@ -394,12 +450,19 @@ public class GameManager : MonoBehaviour
         if (gameTimer == null) gameTimer = GameTimer.Instance != null ? GameTimer.Instance : FindFirstObjectByType<GameTimer>();
         if (objectPoolManager == null) objectPoolManager = ObjectPoolManager.Instance != null ? ObjectPoolManager.Instance : FindFirstObjectByType<ObjectPoolManager>();
         if (hudController == null) hudController = FindFirstObjectByType<HUDController>();
+        if (bossPhaseManager == null) bossPhaseManager = BossPhaseManager.Instance != null ? BossPhaseManager.Instance : FindFirstObjectByType<BossPhaseManager>();
+        if (bossArenaController == null) bossArenaController = BossArenaController.Instance != null ? BossArenaController.Instance : FindFirstObjectByType<BossArenaController>();
+        if (bossHealthBarUI == null) bossHealthBarUI = FindFirstObjectByType<BossHealthBarUI>();
+        if (playerController == null) playerController = FindFirstObjectByType<PlayerController>();
     }
 
 #if UNITY_EDITOR
     // Các nút kiểm thử trực tiếp trong Unity Inspector (chuột phải vào component GameManager khi đang Play)
     [ContextMenu("Test / StartGame")]
     private void EditorTestStartGame() => StartGame();
+
+    [ContextMenu("Test / EnterBossPhase")]
+    private void EditorTestEnterBossPhase() => EnterBossPhase();
 
     [ContextMenu("Test / PauseGame")]
     private void EditorTestPauseGame() => PauseGame();

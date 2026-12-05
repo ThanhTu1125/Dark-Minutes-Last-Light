@@ -58,7 +58,7 @@ TextureImporter:
   maxTextureSize: 2048
   textureSettings:
     serializedVersion: 2
-    filterMode: 1
+    filterMode: 0
     aniso: 1
     mipBias: 0
     wrapU: 1
@@ -96,7 +96,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -124,19 +124,19 @@ TextureImporter:
       name: Golem_1_idle_0
       rect:
         serializedVersion: 2
-        x: 25
+        x: 0
         y: 0
-        width: 40
-        height: 39
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 0a50fdbc45a288230800000000000000
+      spriteID: ebd7c148125c96941991db085b0832d4
       internalID: 3641206842415056288
       vertices: []
       indices: 
@@ -146,19 +146,19 @@ TextureImporter:
       name: Golem_1_idle_1
       rect:
         serializedVersion: 2
-        x: 115
+        x: 90
         y: 0
-        width: 40
-        height: 39
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 1ac5c36c4f0bdc5b0800000000000000
+      spriteID: ab14a75fcf30e8f448bd551f36fa5b3d
       internalID: -5346422617274557279
       vertices: []
       indices: 
@@ -168,19 +168,19 @@ TextureImporter:
       name: Golem_1_idle_2
       rect:
         serializedVersion: 2
-        x: 205
+        x: 180
         y: 0
-        width: 40
-        height: 38
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 157011e3fe23bc7c0800000000000000
+      spriteID: df4f7d17e665aad4bb4ef0de66acd4e6
       internalID: -4050087436769753263
       vertices: []
       indices: 
@@ -190,19 +190,19 @@ TextureImporter:
       name: Golem_1_idle_3
       rect:
         serializedVersion: 2
-        x: 295
+        x: 270
         y: 0
-        width: 40
-        height: 38
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 291d0654235480ca0800000000000000
+      spriteID: e7011f0b73cff28439f8b2ebe622c9b7
       internalID: -6050510017157607022
       vertices: []
       indices: 
@@ -212,19 +212,19 @@ TextureImporter:
       name: Golem_1_idle_4
       rect:
         serializedVersion: 2
-        x: 385
+        x: 360
         y: 0
-        width: 41
-        height: 37
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 2c1c56252a9201fc0800000000000000
+      spriteID: a87b21356350ce34ca1996d2ba4adf95
       internalID: -3526272731087257150
       vertices: []
       indices: 
@@ -234,19 +234,19 @@ TextureImporter:
       name: Golem_1_idle_5
       rect:
         serializedVersion: 2
-        x: 475
+        x: 450
         y: 0
-        width: 41
-        height: 37
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 1db3f0050fd278ef0800000000000000
+      spriteID: 6c682634ff785ec4cb2fd0c93e700303
       internalID: -106065556061340719
       vertices: []
       indices: 
@@ -256,19 +256,19 @@ TextureImporter:
       name: Golem_1_idle_6
       rect:
         serializedVersion: 2
-        x: 565
+        x: 540
         y: 0
-        width: 40
-        height: 38
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 52cbde6a06b05b060800000000000000
+      spriteID: 4fb19c2e40b8f0641b094f9447e4072a
       internalID: 6968488508171074597
       vertices: []
       indices: 
@@ -278,19 +278,19 @@ TextureImporter:
       name: Golem_1_idle_7
       rect:
         serializedVersion: 2
-        x: 655
+        x: 630
         y: 0
-        width: 40
-        height: 38
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: dd1d0f6c2a48f0c60800000000000000
+      spriteID: 537bbf282e880cd419b747cceb2e5cf0
       internalID: 7786588115404116445
       vertices: []
       indices: 
@@ -300,7 +300,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: e2a07350120b67d4f97e764817c37d57
     internalID: 0
     vertices: []
     indices: 

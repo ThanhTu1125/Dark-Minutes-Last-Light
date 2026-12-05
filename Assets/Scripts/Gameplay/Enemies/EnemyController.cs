@@ -1,5 +1,4 @@
 using System;
-using System;
 using System.Collections;
 using UnityEngine;
 
@@ -18,6 +17,11 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
     [SerializeField] private int expReward = 15;
     [SerializeField] private float healthDropChance = 0.05f;
     [SerializeField] private bool isElite = false;
+    [SerializeField] private bool isBoss = false;
+    [SerializeField, Range(0f, 1f)] private float knockbackResistance = 0f;
+    [SerializeField, Min(0f)] private float deathDelay = 0f;
+    [SerializeField] private bool ignoreObstacles = false;
+    [SerializeField, Min(0.05f)] private float obstacleSlideRadius = 0.2f;
     public string enemyName = "Shadow Beast";
 
     [Header("Giới hạn di chuyển")]
@@ -25,6 +29,8 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
     [SerializeField] private Vector2 arenaMin = new Vector2(-20f, -20f);
     [SerializeField] private Vector2 arenaMax = new Vector2(20f, 20f);
 
+    private float baseMaxHealth;
+    private float baseMoveSpeed;
     private float currentHealth;
     private bool isDead = false;
     private float lastDamageTime = 0f;
@@ -36,13 +42,27 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
     private Rigidbody2D rb;
     private Collider2D col;
     private GameObject lastDamageSource;
+    private GolemSpriteAnimator golemAnimator;
+    private GolemBossBehavior bossBehavior;
+    private Coroutine flashCoroutine;
+    private Coroutine deathCoroutine;
 
     public bool IsDead => isDead;
     public bool IsElite => isElite;
+    public bool IsBoss => isBoss;
+    public float CurrentHealth => currentHealth;
+    public float MaxHealth => maxHealth;
+    public string EnemyName => enemyName;
+    public Transform TargetPlayer => targetPlayer;
+    public PlayerStatus TargetPlayerStatus => playerStatus;
+    public bool ExternalMovementOverride { get; set; }
 
-    // EVENT KẾT NỐI VỚI THÀNH VIÊN 2 (OBJECT POOL & ESSENCE DROP)
+    // EVENT KẾT NỐI VỚI THÀNH VIÊN 2 (OBJECT POOL & ESSENCE DROP) & BOSS UI (A3)
     public static event Action<Vector3, int, bool> OnEnemyDied;
     public static event Action<Vector3, float, DamageType, bool> OnEnemyDamaged;
+    public event Action<float, float> OnHealthChanged;
+    public event Action<EnemyController> OnDeathStarted;
+    public event Action<EnemyController> OnDeathFinished;
 
     private void Awake()
     {
@@ -51,6 +71,8 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
 
         rb = GetComponent<Rigidbody2D>();
         col = GetComponent<Collider2D>();
+        golemAnimator = GetComponent<GolemSpriteAnimator>();
+        bossBehavior = GetComponent<GolemBossBehavior>();
 
         if (enemyData != null)
         {
@@ -58,6 +80,8 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         }
         else
         {
+            baseMaxHealth = maxHealth;
+            baseMoveSpeed = moveSpeed;
             currentHealth = maxHealth;
         }
     }
@@ -72,14 +96,20 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         if (data == null) return;
         enemyData = data;
         enemyName = data.enemyName;
+        baseMaxHealth = data.maxHealth;
         maxHealth = data.maxHealth;
         currentHealth = data.maxHealth;
+        baseMoveSpeed = data.moveSpeed;
         moveSpeed = data.moveSpeed;
         touchDamage = data.touchDamage;
         damageCooldown = data.damageCooldown;
         expReward = data.expReward;
         healthDropChance = data.healthDropChance;
         isElite = data.isElite;
+        isBoss = data.isBoss;
+        knockbackResistance = Mathf.Clamp01(data.knockbackResistance);
+        deathDelay = Mathf.Max(0f, data.deathDelay);
+        ignoreObstacles = data.ignoreObstacles;
 
         if (spriteRenderer != null)
         {
@@ -89,35 +119,88 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         }
 
         transform.localScale = data.scale;
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
 
     public void SetStats(float hp, float speed, int damage, int exp, string name)
     {
+        baseMaxHealth = hp;
         maxHealth = hp;
         currentHealth = hp;
+        baseMoveSpeed = speed;
         moveSpeed = speed;
         touchDamage = damage;
         expReward = exp;
         enemyName = name;
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    }
+
+    public void ApplyWaveMultipliers(float hpMult, float speedMult)
+    {
+        float safeHp = Mathf.Max(0.1f, hpMult);
+        float safeSpd = Mathf.Max(0.1f, speedMult);
+
+        if (baseMaxHealth <= 0f) baseMaxHealth = maxHealth;
+        if (baseMoveSpeed <= 0f) baseMoveSpeed = moveSpeed;
+
+        maxHealth = Mathf.Max(1f, baseMaxHealth * safeHp);
+        currentHealth = maxHealth;
+        moveSpeed = baseMoveSpeed * safeSpd;
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    }
+
+    public void ApplySpeedMultiplier(float mult)
+    {
+        if (baseMoveSpeed <= 0f) baseMoveSpeed = moveSpeed;
+        moveSpeed = baseMoveSpeed * Mathf.Max(0.1f, mult);
     }
 
     public void OnSpawnFromPool()
     {
+        StopActiveCoroutines();
+
+        if (enemyData != null)
+        {
+            baseMaxHealth = enemyData.maxHealth;
+            baseMoveSpeed = enemyData.moveSpeed;
+            maxHealth = baseMaxHealth;
+            moveSpeed = baseMoveSpeed;
+            isElite = enemyData.isElite;
+            isBoss = enemyData.isBoss;
+            knockbackResistance = Mathf.Clamp01(enemyData.knockbackResistance);
+            deathDelay = Mathf.Max(0f, enemyData.deathDelay);
+            ignoreObstacles = enemyData.ignoreObstacles;
+        }
+        else
+        {
+            if (baseMaxHealth <= 0f) baseMaxHealth = maxHealth;
+            if (baseMoveSpeed <= 0f) baseMoveSpeed = moveSpeed;
+            maxHealth = baseMaxHealth;
+            moveSpeed = baseMoveSpeed;
+        }
+
         isDead = false;
+        ExternalMovementOverride = false;
         currentHealth = maxHealth;
         lastDamageTime = 0f;
         lastDamageSource = null;
 
         if (col != null) col.enabled = true;
         if (spriteRenderer != null) spriteRenderer.color = originalColor;
+        if (golemAnimator != null) golemAnimator.ResetAnimator();
+        if (bossBehavior != null) bossBehavior.ResetBehavior();
 
         FindPlayer();
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
 
     public void OnReturnToPool()
     {
+        StopActiveCoroutines();
         isDead = true;
+        ExternalMovementOverride = false;
         if (col != null) col.enabled = false;
+        if (bossBehavior != null) bossBehavior.AbortImmediately();
         gameObject.SetActive(false);
     }
 
@@ -144,26 +227,40 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
             return;
         }
 
+        if (ExternalMovementOverride)
+        {
+            return;
+        }
+
         MoveTowardsPlayer();
     }
 
     private void MoveTowardsPlayer()
     {
         Vector2 dir = (targetPlayer.position - transform.position);
+        bool moved = false;
         if (dir.sqrMagnitude > 0.01f)
         {
             Vector2 moveDir = dir.normalized;
             float stepDistance = moveSpeed * Time.deltaTime;
+            moved = true;
 
-            // Kiểm tra va chạm với vật cản tĩnh (Cây cối / Tảng đá)
-            RaycastHit2D hit = Physics2D.CircleCast(transform.position, 0.22f, moveDir, stepDistance);
-            if (hit.collider != null && !hit.collider.isTrigger && hit.collider.CompareTag("Obstacle"))
+            if (!ignoreObstacles)
             {
-                Vector2 normal = hit.normal;
-                Vector2 slideDir = new Vector2(-normal.y, normal.x);
-                if (Vector2.Dot(slideDir, moveDir) < 0f) slideDir = -slideDir;
+                // Kiểm tra va chạm với vật cản tĩnh (Cây cối / Tảng đá)
+                RaycastHit2D hit = Physics2D.CircleCast(transform.position, obstacleSlideRadius, moveDir, stepDistance);
+                if (hit.collider != null && !hit.collider.isTrigger && hit.collider.CompareTag("Obstacle"))
+                {
+                    Vector2 normal = hit.normal;
+                    Vector2 slideDir = new Vector2(-normal.y, normal.x);
+                    if (Vector2.Dot(slideDir, moveDir) < 0f) slideDir = -slideDir;
 
-                transform.position += (Vector3)(slideDir * (moveSpeed * 0.85f * Time.deltaTime));
+                    transform.position += (Vector3)(slideDir * (moveSpeed * 0.85f * Time.deltaTime));
+                }
+                else
+                {
+                    transform.position += (Vector3)(moveDir * stepDistance);
+                }
             }
             else
             {
@@ -175,6 +272,16 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
             {
                 spriteRenderer.flipX = (moveDir.x < 0f);
             }
+        }
+
+        if (golemAnimator != null)
+        {
+            golemAnimator.SetMoving(moved);
+        }
+
+        if (BossArenaController.Instance != null && BossArenaController.Instance.IsActive)
+        {
+            transform.position = BossArenaController.Instance.ClampPositionInside(transform.position, 0.55f);
         }
 
         if (clampToArena)
@@ -211,17 +318,30 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
         if (isDead) return;
 
         lastDamageSource = damage.Source;
-        currentHealth -= damage.Amount;
+        currentHealth = Mathf.Max(0f, currentHealth - damage.Amount);
         OnEnemyDamaged?.Invoke(transform.position, damage.Amount, damage.Type, damage.IsCrit);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
         CombatEventBus.RaiseHit(new HitEventContext(damage.Source, gameObject, transform.position, damage.Amount, damage.Type, damage.IsCrit, true));
 
-        StopAllCoroutines();
-        StartCoroutine(FlashRed());
-
-        // Đẩy lùi (Knockback)
-        if (damage.Knockback > 0f)
+        if (golemAnimator != null)
         {
-            transform.position += (Vector3)(damage.KnockbackDirection * (damage.Knockback * 0.06f));
+            golemAnimator.PlayHurt();
+        }
+
+        if (flashCoroutine != null)
+        {
+            StopCoroutine(flashCoroutine);
+        }
+        if (gameObject.activeInHierarchy)
+        {
+            flashCoroutine = StartCoroutine(FlashRed());
+        }
+
+        // Đẩy lùi (Knockback có tính kháng đẩy lùi cho Elite/Boss)
+        float knockbackScale = 1f - Mathf.Clamp01(knockbackResistance);
+        if (damage.Knockback > 0f && knockbackScale > 0.001f)
+        {
+            transform.position += (Vector3)(damage.KnockbackDirection * (damage.Knockback * 0.06f * knockbackScale));
         }
 
         if (currentHealth <= 0f)
@@ -238,20 +358,79 @@ public class EnemyController : MonoBehaviour, IDamageable, IPoolable
             yield return new WaitForSeconds(0.09f);
             spriteRenderer.color = originalColor;
         }
+        flashCoroutine = null;
     }
 
     private void Die()
     {
         if (isDead) return;
         isDead = true;
+        ExternalMovementOverride = false;
+
+        // Tắt ngay collider, dừng AI Boss & ẩn vòng cảnh báo để tránh Player dính sát thương trong deathDelay
+        if (col != null) col.enabled = false;
+        if (flashCoroutine != null)
+        {
+            StopCoroutine(flashCoroutine);
+            flashCoroutine = null;
+        }
+        if (spriteRenderer != null) spriteRenderer.color = originalColor;
+        if (bossBehavior != null) bossBehavior.AbortImmediately();
+        if (golemAnimator != null) golemAnimator.PlayDie();
 
         GameSessionData.EnemiesKilled++;
 
         // BẮN SỰ KIỆN ĐỂ THÀNH VIÊN 2 (OBJECT POOL) SINH ESSENCE/ITEM
         OnEnemyDied?.Invoke(transform.position, expReward, isElite);
-        CombatEventBus.RaiseKill(new KillEventContext(lastDamageSource, gameObject, transform.position, expReward, isElite, false));
+        CombatEventBus.RaiseKill(new KillEventContext(lastDamageSource, gameObject, transform.position, expReward, isElite, isBoss));
+        OnDeathStarted?.Invoke(this);
 
-        // Trả quái về Object Pool
-        OnReturnToPool();
+        if (deathDelay > 0.01f && gameObject.activeInHierarchy)
+        {
+            if (deathCoroutine != null)
+            {
+                StopCoroutine(deathCoroutine);
+            }
+            deathCoroutine = StartCoroutine(DelayedDeathReturnRoutine(deathDelay));
+            return;
+        }
+
+        CompleteDeathAndReturn();
+    }
+
+    private IEnumerator DelayedDeathReturnRoutine(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        deathCoroutine = null;
+        CompleteDeathAndReturn();
+    }
+
+    private void CompleteDeathAndReturn()
+    {
+        OnDeathFinished?.Invoke(this);
+
+        if (ObjectPoolManager.Instance != null)
+        {
+            ObjectPoolManager.Instance.Return(gameObject);
+        }
+        else
+        {
+            OnReturnToPool();
+        }
+    }
+
+    private void StopActiveCoroutines()
+    {
+        if (flashCoroutine != null)
+        {
+            StopCoroutine(flashCoroutine);
+            flashCoroutine = null;
+        }
+
+        if (deathCoroutine != null)
+        {
+            StopCoroutine(deathCoroutine);
+            deathCoroutine = null;
+        }
     }
 }

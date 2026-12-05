@@ -46,7 +46,7 @@ TextureImporter:
   maxTextureSize: 2048
   textureSettings:
     serializedVersion: 2
-    filterMode: 1
+    filterMode: 0
     aniso: 1
     mipBias: 0
     wrapU: 1
@@ -84,7 +84,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -112,19 +112,19 @@ TextureImporter:
       name: Golem_1_hurt_0
       rect:
         serializedVersion: 2
-        x: 25
+        x: 0
         y: 0
-        width: 40
-        height: 39
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: ca5b56c6fca333450800000000000000
+      spriteID: f4bb2307f7e75534d9598ca1430a03e3
       internalID: 6067257785549436332
       vertices: []
       indices: 
@@ -134,19 +134,19 @@ TextureImporter:
       name: Golem_1_hurt_1
       rect:
         serializedVersion: 2
-        x: 114
+        x: 90
         y: 0
-        width: 39
-        height: 39
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 2c3ec71cf0dedeca0800000000000000
+      spriteID: 152de4c55e9aa7248b21b4a0f6315548
       internalID: -5985867677779041342
       vertices: []
       indices: 
@@ -156,19 +156,19 @@ TextureImporter:
       name: Golem_1_hurt_2
       rect:
         serializedVersion: 2
-        x: 205
+        x: 180
         y: 0
-        width: 39
-        height: 39
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 41aaed0149be4f9c0800000000000000
+      spriteID: 795e5198d0c9b934e873274e7a48edd7
       internalID: -3894228756597921260
       vertices: []
       indices: 
@@ -178,19 +178,19 @@ TextureImporter:
       name: Golem_1_hurt_3
       rect:
         serializedVersion: 2
-        x: 295
+        x: 270
         y: 0
-        width: 40
-        height: 39
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        width: 90
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.12}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 160f65e9d6c511f30800000000000000
+      spriteID: 5b05d4094c693fe44ba0104eae98af2c
       internalID: 4544515124871229537
       vertices: []
       indices: 
@@ -200,7 +200,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: 5e83d0807e53c1b4884ff80e93300d57
     internalID: 0
     vertices: []
     indices: 

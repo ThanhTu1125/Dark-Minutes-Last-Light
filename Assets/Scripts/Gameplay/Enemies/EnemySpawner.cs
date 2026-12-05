@@ -14,7 +14,13 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private Transform player;
     [SerializeField] private ObjectPoolManager poolManager;
 
-    [Header("Cấu hình Prefab Quái Vật")]
+    [Header("Wave Data (Alpha A3)")]
+    [SerializeField] private WaveDataSO waveData;
+    [SerializeField] private bool useCameraOffscreenRing = true;
+    [SerializeField, Min(0.2f)] private float offscreenPaddingMin = 1.2f;
+    [SerializeField, Min(0.5f)] private float offscreenRingThickness = 2.8f;
+
+    [Header("Cấu hình Prefab Quái Vật (Fallback MVP)")]
     [SerializeField] private GameObject shadowBeastPrefab;
     [SerializeField] private GameObject forestGhoulPrefab;
     [SerializeField] private GameObject darkWraithPrefab;
@@ -46,9 +52,14 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private bool enableLogs = false;
 
     private float spawnTimer = 0f;
+    private float bossMinionTimer = 0f;
     private float survivalTime = 0f;
     private float currentSpawnInterval = 3f;
+    private Camera cachedMainCamera;
     private readonly List<GameObject> activeEnemies = new List<GameObject>();
+    private readonly HashSet<int> triggeredEliteIndices = new HashSet<int>();
+
+    public WaveDataSO WaveData => waveData;
 
     public int ActiveEnemyCount
     {
@@ -74,6 +85,11 @@ public class EnemySpawner : MonoBehaviour
         darkWraithPrefab = darkWraith;
     }
 
+    public void SetWaveData(WaveDataSO data)
+    {
+        waveData = data;
+    }
+
     private void Awake()
     {
         ResolveReferences();
@@ -87,7 +103,7 @@ public class EnemySpawner : MonoBehaviour
 
     private void Update()
     {
-        // Chỉ hoạt động khi game đang ở trạng thái Playing
+        // Chỉ hoạt động khi game đang ở trạng thái Playing hoặc BossPhase
         if (!CanSpawnNow())
         {
             return;
@@ -99,34 +115,34 @@ public class EnemySpawner : MonoBehaviour
             if (player == null) return;
         }
 
-        // Ưu tiên lấy thời gian từ GameTimer (nguồn thời gian duy nhất)
-        if (GameTimer.Instance != null)
-        {
-            survivalTime = GameTimer.Instance.ElapsedTime;
-        }
-        else if (GameSessionData.SurvivalTime > survivalTime)
-        {
-            survivalTime = GameSessionData.SurvivalTime;
-        }
-        else
-        {
-            survivalTime += Time.deltaTime;
-            GameSessionData.SurvivalTime = survivalTime;
-        }
+        bool isBossPhase = GameManager.Instance != null && GameManager.Instance.IsBossPhase;
 
         // Dọn cả quái bị Destroy lẫn quái đã SetActive(false) trả về ObjectPoolManager
         CleanupInactiveEnemies();
 
-        currentSpawnInterval = CalculateCurrentInterval(survivalTime);
-
-        spawnTimer += Time.deltaTime;
-        if (spawnTimer >= currentSpawnInterval)
+        if (isBossPhase)
         {
-            spawnTimer = 0f;
-            if (activeEnemies.Count < maxEnemiesAlive)
+            UpdateBossPhaseMinionSpawning();
+        }
+        else
+        {
+            // Ưu tiên lấy thời gian từ GameTimer (nguồn thời gian duy nhất)
+            if (GameTimer.Instance != null)
             {
-                SpawnEnemy(false);
+                survivalTime = GameTimer.Instance.ElapsedTime;
             }
+            else if (GameSessionData.SurvivalTime > survivalTime)
+            {
+                survivalTime = GameSessionData.SurvivalTime;
+            }
+            else
+            {
+                survivalTime += Time.deltaTime;
+                GameSessionData.SurvivalTime = survivalTime;
+            }
+
+            CheckEliteSpawnEvents();
+            UpdateNormalWaveSpawning();
         }
 
         // Phím nóng B: Sinh ngay 5 quái xung quanh để test chiến đấu tức thì
@@ -141,15 +157,245 @@ public class EnemySpawner : MonoBehaviour
         }
     }
 
+    private void UpdateNormalWaveSpawning()
+    {
+        WaveDataSO.WaveStage activeStage = waveData != null ? waveData.GetActiveStage(survivalTime) : null;
+        int effectiveMaxAlive = (activeStage != null && activeStage.maxAliveOverride > 0)
+            ? activeStage.maxAliveOverride
+            : maxEnemiesAlive;
+
+        currentSpawnInterval = activeStage != null
+            ? Mathf.Max(0.1f, activeStage.spawnInterval)
+            : CalculateCurrentInterval(survivalTime);
+
+        spawnTimer += Time.deltaTime;
+        if (spawnTimer >= currentSpawnInterval)
+        {
+            spawnTimer = 0f;
+            int batch = activeStage != null ? Mathf.Max(1, activeStage.batchSize) : 1;
+            for (int i = 0; i < batch; i++)
+            {
+                if (activeEnemies.Count >= effectiveMaxAlive)
+                {
+                    break;
+                }
+
+                if (activeStage != null)
+                {
+                    SpawnFromWaveStage(activeStage, isCloseForTesting: false);
+                }
+                else
+                {
+                    SpawnEnemy(false);
+                }
+            }
+        }
+    }
+
+    private void UpdateBossPhaseMinionSpawning()
+    {
+        if (waveData == null || waveData.bossEncounter == null || !waveData.bossEncounter.allowMinionSpawnsDuringBoss)
+        {
+            return;
+        }
+
+        WaveDataSO.BossEncounterConfig bossCfg = waveData.bossEncounter;
+        if (bossCfg.bossPhaseMaxMinions <= 0)
+        {
+            return;
+        }
+
+        bossMinionTimer += Time.deltaTime;
+        if (bossMinionTimer < Mathf.Max(0.5f, bossCfg.bossPhaseMinionInterval))
+        {
+            return;
+        }
+
+        bossMinionTimer = 0f;
+        if (activeEnemies.Count >= bossCfg.bossPhaseMaxMinions)
+        {
+            return;
+        }
+
+        WaveDataSO.WaveStage activeStage = waveData.GetActiveStage(survivalTime);
+        GameObject prefabToSpawn = null;
+        float hpMult = 1f;
+        float speedMult = 1f;
+
+        if (activeStage != null)
+        {
+            WaveDataSO.WeightedEnemyEntry picked = PickWeightedEntry(activeStage.enemyPool);
+            if (picked != null)
+            {
+                prefabToSpawn = picked.prefab;
+                hpMult = picked.hpMultiplier;
+                speedMult = picked.speedMultiplier;
+            }
+        }
+
+        if (prefabToSpawn == null)
+        {
+            prefabToSpawn = SelectEnemyPrefab();
+        }
+
+        if (prefabToSpawn == null)
+        {
+            return;
+        }
+
+        Vector3 spawnPos;
+        if (BossArenaController.Instance != null && BossArenaController.Instance.IsActive)
+        {
+            float angle = Random.Range(0f, 360f) * Mathf.Deg2Rad;
+            float ringR = Mathf.Max(2f, BossArenaController.Instance.Radius - 0.9f);
+            Vector2 center = BossArenaController.Instance.Center;
+            spawnPos = new Vector3(center.x + Mathf.Cos(angle) * ringR, center.y + Mathf.Sin(angle) * ringR, 0f);
+        }
+        else
+        {
+            spawnPos = CalculateSafeSpawnPosition(false);
+        }
+
+        SpawnPrefabAt(prefabToSpawn, spawnPos, hpMult, speedMult);
+    }
+
+    private void CheckEliteSpawnEvents()
+    {
+        if (waveData == null || waveData.eliteEvents == null || waveData.eliteEvents.Count == 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < waveData.eliteEvents.Count; i++)
+        {
+            if (triggeredEliteIndices.Contains(i))
+            {
+                continue;
+            }
+
+            WaveDataSO.EliteSpawnEvent ev = waveData.eliteEvents[i];
+            if (ev == null || ev.elitePrefab == null)
+            {
+                continue;
+            }
+
+            if (survivalTime >= ev.triggerTimeSeconds)
+            {
+                triggeredEliteIndices.Add(i);
+                int count = Mathf.Max(1, ev.count);
+                for (int c = 0; c < count; c++)
+                {
+                    Vector3 spawnPos = CalculateSafeSpawnPosition(false);
+                    SpawnPrefabAt(ev.elitePrefab, spawnPos, ev.hpMultiplier, ev.speedMultiplier);
+                }
+
+                if (!string.IsNullOrWhiteSpace(ev.warningMessage))
+                {
+                    HUDController hud = FindFirstObjectByType<HUDController>();
+                    if (hud != null)
+                    {
+                        hud.ShowAnnouncement(ev.warningMessage, new Color(0.35f, 0.85f, 1f, 1f), 3.5f);
+                    }
+                }
+            }
+        }
+    }
+
+    public bool SpawnEliteNow(bool closeForTest = false)
+    {
+        ResolveReferences();
+        if (player == null)
+        {
+            return false;
+        }
+
+        GameObject elitePrefab = null;
+        float hpMult = 1f;
+        float speedMult = 1f;
+        string warningMsg = "⚠ ELITE STONE GOLEM ĐANG TIẾN ĐẾN! ⚠";
+
+        if (waveData != null && waveData.eliteEvents != null && waveData.eliteEvents.Count > 0)
+        {
+            for (int i = 0; i < waveData.eliteEvents.Count; i++)
+            {
+                WaveDataSO.EliteSpawnEvent ev = waveData.eliteEvents[i];
+                if (ev != null && ev.elitePrefab != null)
+                {
+                    elitePrefab = ev.elitePrefab;
+                    hpMult = ev.hpMultiplier;
+                    speedMult = ev.speedMultiplier;
+                    if (!string.IsNullOrWhiteSpace(ev.warningMessage))
+                    {
+                        warningMsg = ev.warningMessage;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (elitePrefab == null)
+        {
+            return false;
+        }
+
+        Vector3 spawnPos = CalculateSafeSpawnPosition(closeForTest);
+        GameObject spawned = SpawnPrefabAt(elitePrefab, spawnPos, hpMult, speedMult);
+        if (spawned != null)
+        {
+            HUDController hud = FindFirstObjectByType<HUDController>();
+            if (hud != null)
+            {
+                hud.ShowAnnouncement(warningMsg, new Color(0.35f, 0.85f, 1f, 1f), 3.0f);
+            }
+            return true;
+        }
+
+        return false;
+    }
+
+    public void DespawnEnemiesOutsideRadius(Vector2 center, float maxRadius)
+    {
+        ResolveReferences();
+        float maxRadiusSqr = maxRadius * maxRadius;
+
+        for (int i = activeEnemies.Count - 1; i >= 0; i--)
+        {
+            GameObject enemy = activeEnemies[i];
+            if (enemy == null || !enemy.activeInHierarchy)
+            {
+                activeEnemies.RemoveAt(i);
+                continue;
+            }
+
+            Vector2 offset = (Vector2)enemy.transform.position - center;
+            if (offset.sqrMagnitude > maxRadiusSqr)
+            {
+                if (poolManager != null)
+                {
+                    poolManager.Return(enemy);
+                }
+                else
+                {
+                    Destroy(enemy);
+                }
+                activeEnemies.RemoveAt(i);
+            }
+        }
+    }
+
     /// <summary>
     /// Thu hồi toàn bộ quái đang sống về Pool và đặt lại bộ đếm Spawn (dùng khi Restart).
     /// </summary>
     public void ResetSpawner()
     {
         DespawnAllEnemies();
+        triggeredEliteIndices.Clear();
         spawnTimer = 0f;
+        bossMinionTimer = 0f;
         survivalTime = 0f;
-        currentSpawnInterval = CalculateCurrentInterval(0f);
+        currentSpawnInterval = waveData != null && waveData.stages != null && waveData.stages.Count > 0
+            ? waveData.stages[0].spawnInterval
+            : CalculateCurrentInterval(0f);
     }
 
     /// <summary>
@@ -181,7 +427,7 @@ public class EnemySpawner : MonoBehaviour
     {
         if (GameManager.Instance != null)
         {
-            return GameManager.Instance.IsPlaying;
+            return GameManager.Instance.IsCombatActive;
         }
 
         return Time.timeScale > 0.001f;
@@ -210,6 +456,95 @@ public class EnemySpawner : MonoBehaviour
         }
 
         return Mathf.Max(0.1f, interval);
+    }
+
+    private void SpawnFromWaveStage(WaveDataSO.WaveStage stage, bool isCloseForTesting)
+    {
+        if (player == null || stage == null) return;
+
+        WaveDataSO.WeightedEnemyEntry picked = PickWeightedEntry(stage.enemyPool);
+        GameObject prefabToSpawn = picked != null ? picked.prefab : SelectEnemyPrefab();
+        if (prefabToSpawn == null)
+        {
+            return;
+        }
+
+        float hpMult = picked != null ? picked.hpMultiplier : 1f;
+        float speedMult = picked != null ? picked.speedMultiplier : 1f;
+        Vector3 spawnPos = CalculateSafeSpawnPosition(isCloseForTesting);
+        SpawnPrefabAt(prefabToSpawn, spawnPos, hpMult, speedMult);
+    }
+
+    private WaveDataSO.WeightedEnemyEntry PickWeightedEntry(List<WaveDataSO.WeightedEnemyEntry> pool)
+    {
+        if (pool == null || pool.Count == 0)
+        {
+            return null;
+        }
+
+        float totalWeight = 0f;
+        for (int i = 0; i < pool.Count; i++)
+        {
+            WaveDataSO.WeightedEnemyEntry entry = pool[i];
+            if (entry != null && entry.prefab != null && entry.weight > 0f)
+            {
+                totalWeight += entry.weight;
+            }
+        }
+
+        if (totalWeight <= 0f)
+        {
+            return null;
+        }
+
+        float roll = Random.value * totalWeight;
+        float accum = 0f;
+        for (int i = 0; i < pool.Count; i++)
+        {
+            WaveDataSO.WeightedEnemyEntry entry = pool[i];
+            if (entry == null || entry.prefab == null || entry.weight <= 0f)
+            {
+                continue;
+            }
+
+            accum += entry.weight;
+            if (roll <= accum)
+            {
+                return entry;
+            }
+        }
+
+        return pool[pool.Count - 1];
+    }
+
+    private GameObject SpawnPrefabAt(GameObject prefabToSpawn, Vector3 spawnPos, float hpMultiplier, float speedMultiplier)
+    {
+        if (prefabToSpawn == null) return null;
+
+        ResolveReferences();
+        GameObject enemyGo = poolManager != null
+            ? poolManager.Spawn(prefabToSpawn, spawnPos, Quaternion.identity)
+            : Instantiate(prefabToSpawn, spawnPos, Quaternion.identity);
+
+        if (enemyGo == null) return null;
+
+        EnemyController ec = enemyGo.GetComponent<EnemyController>();
+        if (ec != null && (Mathf.Abs(hpMultiplier - 1f) > 0.001f || Mathf.Abs(speedMultiplier - 1f) > 0.001f))
+        {
+            ec.ApplyWaveMultipliers(hpMultiplier, speedMultiplier);
+        }
+
+        if (!activeEnemies.Contains(enemyGo))
+        {
+            activeEnemies.Add(enemyGo);
+        }
+
+        if (enableLogs)
+        {
+            Debug.Log($"[EnemySpawner] Spawned {prefabToSpawn.name} tại {spawnPos} | Interval: {currentSpawnInterval:0.##}s | Alive: {activeEnemies.Count}/{maxEnemiesAlive}");
+        }
+
+        return enemyGo;
     }
 
     private void SpawnEnemy(bool isCloseForTesting)
@@ -320,6 +655,26 @@ public class EnemySpawner : MonoBehaviour
                 2 => new Vector3(arenaMin.x, Random.Range(arenaMin.y + 1f, arenaMax.y - 1f), 0f),
                 _ => new Vector3(arenaMax.x, Random.Range(arenaMin.y + 1f, arenaMax.y - 1f), 0f)
             };
+        }
+
+        if (useCameraOffscreenRing)
+        {
+            if (cachedMainCamera == null)
+            {
+                cachedMainCamera = Camera.main;
+            }
+
+            if (cachedMainCamera != null && cachedMainCamera.orthographic)
+            {
+                float halfH = cachedMainCamera.orthographicSize;
+                float halfW = halfH * Mathf.Max(0.5f, cachedMainCamera.aspect);
+                float diag = Mathf.Sqrt(halfW * halfW + halfH * halfH);
+                float camMinR = Mathf.Max(minSafeDistanceFromPlayer, diag + offscreenPaddingMin);
+                float camMaxR = camMinR + Mathf.Max(0.5f, offscreenRingThickness);
+                float camAngle = Random.Range(0f, 360f) * Mathf.Deg2Rad;
+                float camDist = Random.Range(camMinR, camMaxR);
+                return player.position + new Vector3(Mathf.Cos(camAngle) * camDist, Mathf.Sin(camAngle) * camDist, 0f);
+            }
         }
 
         float minR = Mathf.Max(minSafeDistanceFromPlayer, spawnDistanceMin);

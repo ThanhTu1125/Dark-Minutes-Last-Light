@@ -15,15 +15,24 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private Vector2 arenaMin = new Vector2(-14.2f, -11.2f);
     [SerializeField] private Vector2 arenaMax = new Vector2(14.2f, 11.2f);
 
+    [Header("Khóa Đấu Trường Hình Tròn (BossPhase)")]
+    [SerializeField] private float circularArenaPadding = 0.35f;
+
     private Rigidbody2D rb;
     private PlayerStatus playerStatus;
 
     private Vector2 movement;
     private Vector2 lastMoveDirection = Vector2.down;
     private Vector2 currentVelocity;
+    private bool isCircularArenaLocked;
+    private Vector2 circularArenaCenter;
+    private float circularArenaRadius;
 
     public Vector2 Movement => movement;
     public Vector2 LastMoveDirection => lastMoveDirection;
+    public bool IsCircularArenaLocked => isCircularArenaLocked;
+    public Vector2 CircularArenaCenter => circularArenaCenter;
+    public float CircularArenaRadius => circularArenaRadius;
 
     public bool CanMove { get; set; } = true;
 
@@ -80,14 +89,21 @@ public class PlayerController : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (!CanMove || playerStatus.isDead)
+        if (playerStatus.isDead)
         {
             rb.linearVelocity = Vector2.zero;
             return;
         }
 
-        float targetSpeed = playerStatus.speed > 0
-            ? playerStatus.speed
+        if (!CanMove)
+        {
+            // Giữ vận tốc Dash hoạt động, nhưng vẫn kẹp trong vòng khóa Boss (nếu đang bật)
+            ApplyCircularArenaClamp();
+            return;
+        }
+
+        float targetSpeed = playerStatus.EffectiveSpeed > 0f
+            ? playerStatus.EffectiveSpeed
             : moveSpeed;
 
         Vector2 targetVelocity = movement * targetSpeed;
@@ -112,11 +128,52 @@ public class PlayerController : MonoBehaviour
                 rb.linearVelocity = vel;
             }
         }
+
+        ApplyCircularArenaClamp();
     }
 
     public void SetArenaClampEnabled(bool enabled)
     {
         clampToArena = enabled;
+    }
+
+    public void SetCircularArenaLock(bool enabled, Vector2 center, float radius)
+    {
+        isCircularArenaLocked = enabled && radius > 0.5f;
+        circularArenaCenter = center;
+        circularArenaRadius = Mathf.Max(0f, radius);
+
+        if (isCircularArenaLocked)
+        {
+            ApplyCircularArenaClamp();
+        }
+    }
+
+    private void ApplyCircularArenaClamp()
+    {
+        if (!isCircularArenaLocked || rb == null)
+        {
+            return;
+        }
+
+        float maxRadius = Mathf.Max(0.5f, circularArenaRadius - circularArenaPadding);
+        Vector2 offset = rb.position - circularArenaCenter;
+        float sqrDist = offset.sqrMagnitude;
+        float maxRadiusSqr = maxRadius * maxRadius;
+
+        if (sqrDist > maxRadiusSqr)
+        {
+            float dist = Mathf.Sqrt(sqrDist);
+            Vector2 outwardNormal = dist > 0.0001f ? offset / dist : Vector2.right;
+            rb.position = circularArenaCenter + outwardNormal * maxRadius;
+
+            Vector2 vel = rb.linearVelocity;
+            float outwardVel = Vector2.Dot(vel, outwardNormal);
+            if (outwardVel > 0f)
+            {
+                rb.linearVelocity = vel - outwardNormal * outwardVel;
+            }
+        }
     }
 
     public void StopMovement()

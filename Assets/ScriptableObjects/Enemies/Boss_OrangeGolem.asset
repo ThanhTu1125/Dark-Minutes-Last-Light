@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4ed6fd085a9b3e4aba657df40199909, type: 3}
+  m_Name: Boss_OrangeGolem
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDataSO
+  enemyType: 5
+  enemyName: Solar Golem
+  isElite: 1
+  isBoss: 1
+  maxHealth: 1600
+  moveSpeed: 2.4
+  touchDamage: 1
+  damageCooldown: 0.6
+  expReward: 500
+  healthDropChance: 0
+  knockbackResistance: 1
+  deathDelay: 1.25
+  ignoreObstacles: 1
+  defaultSprite: {fileID: 3641206842415056288, guid: 35aa0cbe4a3b4134fb8f98e6979e494f, type: 3}
+  animatorController: {fileID: 0}
+  tintColor: {r: 1, g: 1, b: 1, a: 1}
+  scale: {x: 5.5, y: 5.5, z: 1}
+  specialAbilityCooldown: 5
