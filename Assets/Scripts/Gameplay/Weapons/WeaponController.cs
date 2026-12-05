@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -44,6 +45,10 @@ public class WeaponController : MonoBehaviour
     [SerializeField] private float recoilDistance = 0.03f;
     [SerializeField] private float recoilRecoverSpeed = 16f;
 
+    [Header("AutoAim & Nạp đạn (Alpha A5)")]
+    [SerializeField] private bool autoAimEnabled = false;
+    [SerializeField, Min(1f)] private float autoAimRange = 11f;
+
     // Chỉ số bổ trợ từ Upgrade (Thành viên 2 gọi vào)
     private float bonusDamage = 0f;
     private float bonusDamagePercent = 0f;
@@ -53,12 +58,39 @@ public class WeaponController : MonoBehaviour
     private int extraProjectiles = 0;
 
     private float fireTimer = 0f;
+    private float reloadTimer = 0f;
+    private float currentReloadDuration = 1.35f;
+    private int currentAmmo = 12;
+    private WeaponState currentState = WeaponState.Ready;
     private Vector2 aimDirection = Vector2.right;
     private Vector3 initialHolderLocalPos;
     private PlayerStatsContainer statsContainer;
+    private PlayerController playerController;
+    private PlayerStatus playerStatus;
+    private readonly Collider2D[] autoAimBuffer = new Collider2D[32];
+    private ContactFilter2D enemyFilter;
+    private bool isFilterInitialized;
+    private bool isInitialized;
 
     public Vector2 AimDirection => aimDirection;
     public WeaponDataSO CurrentWeapon => currentWeaponData;
+    public WeaponState CurrentState => currentState;
+    public int CurrentAmmo => currentAmmo;
+    public int MaxAmmo => statsContainer != null
+        ? Mathf.Max(1, statsContainer.GetIntValue(StatType.MaxAmmo))
+        : (currentWeaponData != null ? Mathf.Max(1, currentWeaponData.magSize) : 12);
+    public float ReloadProgress => currentState == WeaponState.Reloading && currentReloadDuration > 0.01f
+        ? Mathf.Clamp01(reloadTimer / currentReloadDuration)
+        : 0f;
+    public bool IsReloading => currentState == WeaponState.Reloading;
+    public bool IsAutoAimEnabled => autoAimEnabled;
+    public float FiringMoveSpeedMultiplier => currentWeaponData != null
+        ? Mathf.Clamp(currentWeaponData.firingMoveSpeedMultiplier, 0.2f, 1.2f)
+        : 0.68f;
+
+    public event Action<int, int> OnAmmoChanged;
+    public event Action<WeaponState> OnStateChanged;
+    public event Action<bool> OnAutoAimChanged;
 
     public void SetComponents(
         Transform pivot,
@@ -83,7 +115,40 @@ public class WeaponController : MonoBehaviour
 
     private void Awake()
     {
-        statsContainer = GetComponent<PlayerStatsContainer>();
+        EnsureInitialized();
+    }
+
+    private void Start()
+    {
+        EnsureInitialized();
+        if (statsContainer != null && currentWeaponData != null)
+        {
+            statsContainer.SyncWeaponBaseStats(currentWeaponData);
+        }
+        currentAmmo = MaxAmmo;
+        ApplyCurrentWeaponVisuals();
+        OnAmmoChanged?.Invoke(currentAmmo, MaxAmmo);
+        OnStateChanged?.Invoke(currentState);
+        OnAutoAimChanged?.Invoke(autoAimEnabled);
+    }
+
+    private void OnDisable()
+    {
+        RestorePlayerSpeedMultiplier();
+    }
+
+    public void EnsureInitialized()
+    {
+        if (statsContainer == null) statsContainer = GetComponent<PlayerStatsContainer>();
+        if (playerController == null) playerController = GetComponent<PlayerController>();
+        if (playerStatus == null) playerStatus = GetComponent<PlayerStatus>();
+        EnsureEnemyFilterInitialized();
+
+        if (isInitialized)
+        {
+            return;
+        }
+
         AutoWireMissingReferences();
         if (weaponHolder != null)
         {
@@ -95,49 +160,228 @@ public class WeaponController : MonoBehaviour
         {
             CreateDefaultPistolData();
         }
-    }
 
-    private void Start()
-    {
-        if (statsContainer == null) statsContainer = GetComponent<PlayerStatsContainer>();
-        if (statsContainer != null && currentWeaponData != null)
+        if (statsContainer != null)
         {
             statsContainer.SyncWeaponBaseStats(currentWeaponData);
         }
-        ApplyCurrentWeaponVisuals();
+
+        currentAmmo = MaxAmmo;
+        currentState = WeaponState.Ready;
+        isInitialized = true;
     }
 
     private void Update()
     {
-        if (Time.timeScale <= 0.001f) return;
+        if (Time.timeScale <= 0.001f ||
+            (GameManager.Instance != null && !GameManager.Instance.IsCombatActive) ||
+            (playerStatus != null && playerStatus.isDead))
+        {
+            RestorePlayerSpeedMultiplier();
+            return;
+        }
+
+        EnsureInitialized();
+
+        if (Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame)
+        {
+            ToggleAutoAim();
+        }
+
+        bool manualReloadPressed = (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+            || (Gamepad.current != null && Gamepad.current.buttonWest.wasPressedThisFrame);
+
+        bool fireHeld = (Mouse.current != null && Mouse.current.leftButton.isPressed)
+            || (Gamepad.current != null && Gamepad.current.rightTrigger.isPressed);
 
         HandleAiming();
-        HandleAutoFire();
+        TickWeapon(Time.deltaTime, fireHeld, manualReloadPressed);
         RecoverRecoil();
+    }
+
+    public void TickWeapon(float deltaTime, bool fireInputHeld, bool manualReloadPressed)
+    {
+        EnsureInitialized();
+        if (deltaTime < 0f) deltaTime = 0f;
+
+        if (fireTimer > 0f)
+        {
+            fireTimer = Mathf.Max(0f, fireTimer - deltaTime);
+        }
+
+        if (currentState == WeaponState.Reloading)
+        {
+            RestorePlayerSpeedMultiplier();
+            reloadTimer += deltaTime;
+            if (reloadTimer >= currentReloadDuration)
+            {
+                CompleteReload();
+            }
+            return;
+        }
+
+        if (manualReloadPressed && currentAmmo < MaxAmmo)
+        {
+            TryStartReload();
+            return;
+        }
+
+        if (fireInputHeld)
+        {
+            if (currentAmmo <= 0)
+            {
+                TryStartReload();
+                return;
+            }
+
+            SetState(WeaponState.Firing);
+            ApplyFiringSpeedMultiplier();
+
+            if (fireTimer <= 0f)
+            {
+                Shoot();
+                float baseInterval = currentWeaponData != null ? currentWeaponData.fireRate : 0.35f;
+                float fireRateMult = statsContainer != null ? Mathf.Max(0.1f, statsContainer.GetValue(StatType.FireRate)) : 1f;
+                fireTimer = Mathf.Max(0.05f, (baseInterval * (1f - cooldownReductionPercent)) / fireRateMult);
+            }
+        }
+        else
+        {
+            RestorePlayerSpeedMultiplier();
+            SetState(WeaponState.Ready);
+        }
+    }
+
+    public bool TryStartReload()
+    {
+        EnsureInitialized();
+        if (currentState == WeaponState.Reloading || currentAmmo >= MaxAmmo)
+        {
+            return false;
+        }
+
+        float baseReload = currentWeaponData != null ? Mathf.Max(0.1f, currentWeaponData.reloadDuration) : 1.35f;
+        float reloadSpeedStat = statsContainer != null ? Mathf.Max(0.2f, statsContainer.GetValue(StatType.ReloadSpeed)) : 1f;
+        currentReloadDuration = Mathf.Max(0.1f, baseReload / reloadSpeedStat);
+        reloadTimer = 0f;
+
+        RestorePlayerSpeedMultiplier();
+        SetState(WeaponState.Reloading);
+
+        if (Application.isPlaying && SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySfx(SoundEffectId.ReloadStart);
+        }
+
+        return true;
+    }
+
+    public void SetAutoAim(bool enabled)
+    {
+        if (autoAimEnabled == enabled)
+        {
+            return;
+        }
+
+        autoAimEnabled = enabled;
+        OnAutoAimChanged?.Invoke(autoAimEnabled);
+    }
+
+    public void ToggleAutoAim()
+    {
+        SetAutoAim(!autoAimEnabled);
+    }
+
+    public void ResetWeapon()
+    {
+        EnsureInitialized();
+        fireTimer = 0f;
+        reloadTimer = 0f;
+        currentAmmo = MaxAmmo;
+        RestorePlayerSpeedMultiplier();
+        SetState(WeaponState.Ready);
+        OnAmmoChanged?.Invoke(currentAmmo, MaxAmmo);
+    }
+
+    private void CompleteReload()
+    {
+        reloadTimer = 0f;
+        currentAmmo = MaxAmmo;
+        SetState(WeaponState.Ready);
+        OnAmmoChanged?.Invoke(currentAmmo, MaxAmmo);
+
+        Transform spawnPoint = firePoint != null ? firePoint : (weaponPivot != null ? weaponPivot : transform);
+        CombatEventBus.RaiseReload(new WeaponEventContext(gameObject, spawnPoint.position, aimDirection, currentAmmo, MaxAmmo));
+    }
+
+    private void SetState(WeaponState newState)
+    {
+        if (currentState == newState)
+        {
+            return;
+        }
+
+        currentState = newState;
+        OnStateChanged?.Invoke(currentState);
+    }
+
+    private void ApplyFiringSpeedMultiplier()
+    {
+        if (playerController != null)
+        {
+            playerController.ExternalSpeedMultiplier = FiringMoveSpeedMultiplier;
+        }
+    }
+
+    private void RestorePlayerSpeedMultiplier()
+    {
+        if (playerController != null)
+        {
+            playerController.ExternalSpeedMultiplier = 1f;
+        }
     }
 
     private void HandleAiming()
     {
-        Vector2 mouseScreenPos = Vector2.zero;
-        if (Mouse.current != null)
-        {
-            mouseScreenPos = Mouse.current.position.ReadValue();
-        }
-
-        Camera mainCam = Camera.main;
-        if (mainCam == null) return;
-
-        Vector3 mouseWorldPos = mainCam.ScreenToWorldPoint(new Vector3(mouseScreenPos.x, mouseScreenPos.y, 0f));
         Vector3 originPos = weaponPivot != null ? weaponPivot.position : transform.position;
+        bool aimedAtEnemy = false;
 
-        aimDirection = (mouseWorldPos - originPos);
-        if (aimDirection.sqrMagnitude > 0.001f)
+        if (autoAimEnabled)
         {
-            aimDirection.Normalize();
+            EnemyController nearest = FindNearestAutoAimTarget(originPos);
+            if (nearest != null)
+            {
+                Vector2 toTarget = (nearest.transform.position - originPos);
+                if (toTarget.sqrMagnitude > 0.0001f)
+                {
+                    aimDirection = toTarget.normalized;
+                    aimedAtEnemy = true;
+                }
+            }
         }
-        else
+
+        if (!aimedAtEnemy)
         {
-            aimDirection = Vector2.right;
+            Vector2 mouseScreenPos = Vector2.zero;
+            if (Mouse.current != null)
+            {
+                mouseScreenPos = Mouse.current.position.ReadValue();
+            }
+
+            Camera mainCam = Camera.main;
+            if (mainCam != null)
+            {
+                Vector3 mouseWorldPos = mainCam.ScreenToWorldPoint(new Vector3(mouseScreenPos.x, mouseScreenPos.y, 0f));
+                aimDirection = (mouseWorldPos - originPos);
+                if (aimDirection.sqrMagnitude > 0.001f)
+                {
+                    aimDirection.Normalize();
+                }
+                else
+                {
+                    aimDirection = Vector2.right;
+                }
+            }
         }
 
         if (weaponPivot != null)
@@ -145,7 +389,7 @@ public class WeaponController : MonoBehaviour
             float angle = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg;
             weaponPivot.rotation = Quaternion.Euler(0f, 0f, angle);
 
-            // Lật mặt súng và nhân vật theo hướng chuột
+            // Lật mặt súng và nhân vật theo hướng ngắm
             bool isFacingLeft = (aimDirection.x < 0f);
             if (weaponHolder != null)
             {
@@ -163,34 +407,61 @@ public class WeaponController : MonoBehaviour
         }
     }
 
-    private void HandleAutoFire()
+    private EnemyController FindNearestAutoAimTarget(Vector3 originPos)
     {
-        fireTimer -= Time.deltaTime;
+        EnsureEnemyFilterInitialized();
+        int hitCount = Physics2D.OverlapCircle((Vector2)originPos, autoAimRange, enemyFilter, autoAimBuffer);
+        EnemyController best = null;
+        float bestDistSqr = float.MaxValue;
 
-        // Giữ chuột trái để Auto-fire theo GDD
-        bool isFiring = false;
-        if (Mouse.current != null && Mouse.current.leftButton.isPressed)
+        for (int i = 0; i < hitCount; i++)
         {
-            isFiring = true;
-        }
-        else if (Gamepad.current != null && Gamepad.current.rightTrigger.isPressed)
-        {
-            isFiring = true;
+            Collider2D col = autoAimBuffer[i];
+            if (col == null) continue;
+
+            EnemyController candidate = col.GetComponent<EnemyController>();
+            if (candidate == null || candidate.IsDead || !candidate.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+
+            float distSqr = ((Vector2)candidate.transform.position - (Vector2)originPos).sqrMagnitude;
+            if (distSqr < bestDistSqr)
+            {
+                bestDistSqr = distSqr;
+                best = candidate;
+            }
         }
 
-        if (isFiring && fireTimer <= 0f)
+        return best;
+    }
+
+    private void EnsureEnemyFilterInitialized()
+    {
+        if (isFilterInitialized)
         {
-            Shoot();
-            float baseInterval = currentWeaponData != null ? currentWeaponData.fireRate : 0.35f;
-            float fireRateMult = statsContainer != null ? Mathf.Max(0.1f, statsContainer.GetValue(StatType.FireRate)) : 1f;
-            float actualInterval = Mathf.Max(0.05f, (baseInterval * (1f - cooldownReductionPercent)) / fireRateMult);
-            fireTimer = actualInterval;
+            return;
         }
+
+        enemyFilter = new ContactFilter2D();
+        enemyFilter.useTriggers = true;
+        int enemyLayer = LayerMask.NameToLayer("Enemy");
+        if (enemyLayer != -1)
+        {
+            enemyFilter.useLayerMask = true;
+            enemyFilter.layerMask = 1 << enemyLayer;
+        }
+        else
+        {
+            enemyFilter.useLayerMask = false;
+        }
+
+        isFilterInitialized = true;
     }
 
     private void Shoot()
     {
-        if (currentWeaponData == null) return;
+        if (currentWeaponData == null || currentAmmo <= 0) return;
 
         Transform spawnPoint = firePoint != null ? firePoint : (weaponPivot != null ? weaponPivot : transform);
         float spread = currentWeaponData.spreadAngle;
@@ -199,6 +470,7 @@ public class WeaponController : MonoBehaviour
         float baseDmg;
         float actualSpeed;
         int actualPierce;
+        int actualBounce;
         float critChance;
         float critDamage;
 
@@ -208,6 +480,7 @@ public class WeaponController : MonoBehaviour
             baseDmg = (statsContainer.GetValue(StatType.Damage) + bonusDamage) * (1f + bonusDamagePercent);
             actualSpeed = statsContainer.GetValue(StatType.ProjectileSpeed) + bonusProjectileSpeed;
             actualPierce = Mathf.Max(1, statsContainer.GetIntValue(StatType.Pierce) + extraPierce);
+            actualBounce = Mathf.Max(0, statsContainer.GetIntValue(StatType.Bounce));
             critChance = statsContainer.GetValue(StatType.CritChance);
             critDamage = statsContainer.GetValue(StatType.CritDamage);
         }
@@ -217,6 +490,7 @@ public class WeaponController : MonoBehaviour
             baseDmg = (currentWeaponData.damage + bonusDamage) * (1f + bonusDamagePercent);
             actualSpeed = currentWeaponData.bulletSpeed + bonusProjectileSpeed;
             actualPierce = Mathf.Max(1, currentWeaponData.pierceCount + extraPierce);
+            actualBounce = Mathf.Max(0, currentWeaponData.bounceCount);
             critChance = 0f;
             critDamage = 1.5f;
         }
@@ -224,18 +498,23 @@ public class WeaponController : MonoBehaviour
         float startAngle = -spread * 0.5f;
         float angleStep = totalProjectiles > 1 ? (spread / (totalProjectiles - 1)) : 0f;
 
-        for (int i = 0; i < totalProjectiles; i++)
+        if (Application.isPlaying || bulletPrefab != null)
         {
-            float currentAngleOffset = totalProjectiles > 1 ? (startAngle + i * angleStep) : 0f;
-            Vector2 shotDir = Quaternion.Euler(0f, 0f, currentAngleOffset) * aimDirection;
+            for (int i = 0; i < totalProjectiles; i++)
+            {
+                float currentAngleOffset = totalProjectiles > 1 ? (startAngle + i * angleStep) : 0f;
+                Vector2 shotDir = Quaternion.Euler(0f, 0f, currentAngleOffset) * aimDirection;
 
-            bool isCrit = critChance > 0f && Random.value < critChance;
-            float bulletDmg = isCrit ? baseDmg * critDamage : baseDmg;
+                bool isCrit = critChance > 0f && UnityEngine.Random.value < critChance;
+                float bulletDmg = isCrit ? baseDmg * critDamage : baseDmg;
 
-            SpawnSingleBullet(spawnPoint.position, shotDir, bulletDmg, actualSpeed, actualPierce, isCrit);
+                SpawnSingleBullet(spawnPoint.position, shotDir, bulletDmg, actualSpeed, actualPierce, isCrit, actualBounce);
+            }
         }
 
-        CombatEventBus.RaiseShoot(new WeaponEventContext(gameObject, spawnPoint.position, aimDirection, 1, 1));
+        currentAmmo = Mathf.Max(0, currentAmmo - 1);
+        OnAmmoChanged?.Invoke(currentAmmo, MaxAmmo);
+        CombatEventBus.RaiseShoot(new WeaponEventContext(gameObject, spawnPoint.position, aimDirection, currentAmmo, MaxAmmo));
 
         // Hiệu ứng giật lùi (Recoil)
         if (weaponHolder != null)
@@ -243,14 +522,13 @@ public class WeaponController : MonoBehaviour
             weaponHolder.localPosition = initialHolderLocalPos - new Vector3(recoilDistance, 0f, 0f);
         }
 
-        // Phát âm thanh bắn nếu có
-        if (currentWeaponData.shootSound != null)
+        if (currentAmmo <= 0)
         {
-            AudioSource.PlayClipAtPoint(currentWeaponData.shootSound, spawnPoint.position, 0.7f);
+            TryStartReload();
         }
     }
 
-    private void SpawnSingleBullet(Vector3 position, Vector2 direction, float dmg, float spd, int pierce, bool isCrit = false)
+    private void SpawnSingleBullet(Vector3 position, Vector2 direction, float dmg, float spd, int pierce, bool isCrit = false, int bounce = 0)
     {
         GameObject bulletGo = null;
 
@@ -284,7 +562,8 @@ public class WeaponController : MonoBehaviour
             currentWeaponData.damageType,
             gameObject,
             currentWeaponData.range,
-            isCrit
+            isCrit,
+            bounce
         );
     }
 
@@ -333,6 +612,7 @@ public class WeaponController : MonoBehaviour
         {
             statsContainer.SyncWeaponBaseStats(currentWeaponData);
         }
+        ResetWeapon();
         ApplyCurrentWeaponVisuals();
     }
 

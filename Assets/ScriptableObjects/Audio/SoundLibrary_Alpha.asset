@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e248009bfe6bc564490074bf1f1dc9b1, type: 3}
+  m_Name: SoundLibrary_Alpha
+  m_EditorClassIdentifier: DarkMinutes.Runtime::SoundLibrarySO
+  masterVolume: 0.85
+  sfxVolume: 0.8
+  shoot: {fileID: 0}
+  reloadStart: {fileID: 0}
+  reloadComplete: {fileID: 0}
+  hit: {fileID: 0}
+  critHit: {fileID: 0}
+  kill: {fileID: 0}
+  levelUp: {fileID: 0}
+  playerHurt: {fileID: 0}
+  playerHeal: {fileID: 0}
+  bossSpawn: {fileID: 0}
+  victory: {fileID: 0}
+  gameOver: {fileID: 0}

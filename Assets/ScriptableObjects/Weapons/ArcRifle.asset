@@ -29,5 +29,11 @@ MonoBehaviour:
   projectileCount: 1
   spreadAngle: 0
   spinBullet: 0
+  magSize: 10
+  reloadDuration: 1.5
+  firingMoveSpeedMultiplier: 0.7
+  bounceCount: 1
+  reloadStartSound: {fileID: 0}
+  reloadCompleteSound: {fileID: 0}
   weaponOffset: {x: 0.08, y: 0, z: 0}
   weaponScale: {x: 1, y: 1, z: 1}

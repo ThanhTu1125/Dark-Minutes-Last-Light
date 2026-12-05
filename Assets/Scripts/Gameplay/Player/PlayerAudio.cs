@@ -49,7 +49,7 @@ public class PlayerAudio : MonoBehaviour
     // Update is called once per frame
     private void Update()
     {
-        if (playerStatus.isDead && playerStatus!=null) return;
+        if (playerStatus != null && playerStatus.isDead) return;
 
         HandleFootsteps();
         HandleDashSound();
@@ -84,6 +84,7 @@ public class PlayerAudio : MonoBehaviour
     // Hàm phát âm thanh sau khi chết
     public void PlayDeathSound()
     {
+        if (SoundManager.Instance != null) return;
         if (deathSound == null) return;
         audioSource.Stop();
         audioSource.pitch = 1f;
@@ -106,6 +107,12 @@ public class PlayerAudio : MonoBehaviour
     // Hàm xử lý âm thanh sát thương và hồi máu
     public void HandleHealthChanged(float current,float max)
     {
+        if (SoundManager.Instance != null)
+        {
+            previousHealth = current;
+            return;
+        }
+
         if (current < previousHealth)
         {
             PlaySound(damageSound);

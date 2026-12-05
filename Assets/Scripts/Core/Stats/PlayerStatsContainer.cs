@@ -92,6 +92,8 @@ public class PlayerStatsContainer : MonoBehaviour
         stats[StatType.ProjectileSpeed].BaseValue = Mathf.Max(2f, weaponData.bulletSpeed);
         stats[StatType.ProjectileCount].BaseValue = Mathf.Max(1, weaponData.projectileCount);
         stats[StatType.Pierce].BaseValue = Mathf.Max(1, weaponData.pierceCount);
+        stats[StatType.MaxAmmo].BaseValue = Mathf.Max(1, weaponData.magSize);
+        stats[StatType.Bounce].BaseValue = Mathf.Max(0, weaponData.bounceCount);
     }
 
     public CharacterStat GetStat(StatType type)

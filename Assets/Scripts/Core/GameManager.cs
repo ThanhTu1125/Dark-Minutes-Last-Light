@@ -35,6 +35,7 @@ public class GameManager : MonoBehaviour
     private bool isSubscribedToPlayerDeath;
     private bool isRestarting;
     private GameState resumeCombatState = GameState.Playing;
+    private WeaponController weaponController;
 
     public GameState CurrentState { get; private set; } = GameState.MainMenu;
 
@@ -311,6 +312,12 @@ public class GameManager : MonoBehaviour
         if (playerController != null)
         {
             playerController.SetCircularArenaLock(false, Vector2.zero, 0f);
+            playerController.ExternalSpeedMultiplier = 1f;
+        }
+
+        if (weaponController != null)
+        {
+            weaponController.ResetWeapon();
         }
 
         if (bossHealthBarUI != null)
@@ -454,6 +461,7 @@ public class GameManager : MonoBehaviour
         if (bossArenaController == null) bossArenaController = BossArenaController.Instance != null ? BossArenaController.Instance : FindFirstObjectByType<BossArenaController>();
         if (bossHealthBarUI == null) bossHealthBarUI = FindFirstObjectByType<BossHealthBarUI>();
         if (playerController == null) playerController = FindFirstObjectByType<PlayerController>();
+        if (weaponController == null) weaponController = FindFirstObjectByType<WeaponController>();
     }
 
 #if UNITY_EDITOR

@@ -35,6 +35,7 @@ public class PlayerController : MonoBehaviour
     public float CircularArenaRadius => circularArenaRadius;
 
     public bool CanMove { get; set; } = true;
+    public float ExternalSpeedMultiplier { get; set; } = 1f;
 
     private void Awake()
     {
@@ -102,9 +103,10 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        float targetSpeed = playerStatus.EffectiveSpeed > 0f
+        float baseSpeed = playerStatus.EffectiveSpeed > 0f
             ? playerStatus.EffectiveSpeed
             : moveSpeed;
+        float targetSpeed = baseSpeed * Mathf.Clamp(ExternalSpeedMultiplier, 0.1f, 2f);
 
         Vector2 targetVelocity = movement * targetSpeed;
         float accelRate = (movement.sqrMagnitude > 0.01f) ? acceleration : deceleration;
@@ -176,9 +178,18 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+    private void OnDisable()
+    {
+        ExternalSpeedMultiplier = 1f;
+    }
+
     public void StopMovement()
     {
         movement = Vector2.zero;
-        rb.linearVelocity = Vector2.zero;
+        ExternalSpeedMultiplier = 1f;
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector2.zero;
+        }
     }
 }

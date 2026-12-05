@@ -29,6 +29,14 @@ public class WeaponDataSO : ScriptableObject
     public float spreadAngle = 0f;           // Góc tỏa của chùm đạn (độ)
     public bool spinBullet = false;          // Đạn xoay tròn khi bay
 
+    [Header("Băng đạn & Nạp đạn (Alpha A5)")]
+    [Min(1)] public int magSize = 12;
+    [Min(0.1f)] public float reloadDuration = 1.35f;
+    [Range(0.2f, 1.2f)] public float firingMoveSpeedMultiplier = 0.68f;
+    [Min(0)] public int bounceCount = 0;
+    public AudioClip reloadStartSound;
+    public AudioClip reloadCompleteSound;
+
     [Header("Vị trí hiển thị trên nhân vật")]
     public Vector3 weaponOffset = new Vector3(0.08f, 0f, 0f);
     public Vector3 weaponScale = new Vector3(1f, 1f, 1f);
