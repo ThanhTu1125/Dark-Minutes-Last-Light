@@ -604,6 +604,11 @@ public class WeaponController : MonoBehaviour
         }
     }
 
+    public void SetAvailableWeapons(List<WeaponDataSO> weapons)
+    {
+        availableWeapons = weapons != null ? new List<WeaponDataSO>(weapons) : new List<WeaponDataSO>();
+    }
+
     public void SwitchWeapon(WeaponDataSO newWeapon)
     {
         if (newWeapon == null) return;
@@ -618,14 +623,49 @@ public class WeaponController : MonoBehaviour
 
     public void ApplyWeapon(WeaponType type)
     {
-        if (currentWeaponData == null)
+        EnsureInitialized();
+
+        WeaponDataSO matched = FindWeaponData(type);
+        if (matched != null)
+        {
+            currentWeaponData = matched;
+        }
+        else if (currentWeaponData == null)
         {
             CreateDefaultPistolData();
         }
+
         if (statsContainer != null && currentWeaponData != null)
         {
             statsContainer.SyncWeaponBaseStats(currentWeaponData);
         }
+
+        ApplyCurrentWeaponVisuals();
+    }
+
+    private WeaponDataSO FindWeaponData(WeaponType type)
+    {
+        if (availableWeapons == null || availableWeapons.Count == 0)
+        {
+            return null;
+        }
+
+        for (int i = 0; i < availableWeapons.Count; i++)
+        {
+            WeaponDataSO candidate = availableWeapons[i];
+            if (candidate != null && candidate.weaponType == type)
+            {
+                return candidate;
+            }
+        }
+
+        int index = (int)type;
+        if (index >= 0 && index < availableWeapons.Count && availableWeapons[index] != null)
+        {
+            return availableWeapons[index];
+        }
+
+        return null;
     }
 
     private void ApplyCurrentWeaponVisuals()

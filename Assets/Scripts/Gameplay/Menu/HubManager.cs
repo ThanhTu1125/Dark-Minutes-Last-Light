@@ -37,8 +37,24 @@ public class HubManager : MonoBehaviour
     [SerializeField] public Color selectedColor = new Color(1f, 0.85f, 0.3f, 1f); // Vàng sáng
     [SerializeField] public Color normalColor = Color.white;
 
+    [Header("Meta-Progression (Alpha A6)")]
+    [SerializeField] private HubMetaUIController metaUIController;
+
+    public void SetMetaUIController(HubMetaUIController controller)
+    {
+        metaUIController = controller;
+    }
+
     private void Start()
     {
+        if (metaUIController == null)
+        {
+            metaUIController = FindFirstObjectByType<HubMetaUIController>();
+        }
+
+        SaveManager.Load();
+        SaveManager.SyncSessionFromSave();
+
         // Gán sự kiện click nếu có
         if (maleButton != null) maleButton.onClick.AddListener(() => SelectCharacter(0));
         if (femaleButton != null) femaleButton.onClick.AddListener(() => SelectCharacter(1));
@@ -50,11 +66,17 @@ public class HubManager : MonoBehaviour
         // Khởi tạo lựa chọn ban đầu
         SelectCharacter((int)GameSessionData.SelectedCharacter);
         SelectWeapon((int)GameSessionData.SelectedWeapon);
+
+        if (metaUIController != null)
+        {
+            metaUIController.RefreshAllUI();
+        }
     }
 
     public void SelectCharacter(int characterIndex)
     {
         GameSessionData.SelectedCharacter = (CharacterType)characterIndex;
+        SaveManager.SetSelectedCharacter(GameSessionData.SelectedCharacter);
 
         if (characterAnimator != null)
         {
@@ -89,11 +111,17 @@ public class HubManager : MonoBehaviour
             HighlightButton(maleButton, false);
             HighlightButton(femaleButton, true);
         }
+
+        if (metaUIController != null)
+        {
+            metaUIController.RefreshSelectionLockState();
+        }
     }
 
     public void SelectWeapon(int weaponIndex)
     {
         GameSessionData.SelectedWeapon = (WeaponType)weaponIndex;
+        SaveManager.SetSelectedWeapon(GameSessionData.SelectedWeapon);
 
         HighlightButton(weapon1Button, false);
         HighlightButton(weapon2Button, false);
@@ -143,6 +171,11 @@ public class HubManager : MonoBehaviour
                 HighlightButton(weapon3Button, true);
                 break;
         }
+
+        if (metaUIController != null)
+        {
+            metaUIController.RefreshSelectionLockState();
+        }
     }
 
     private void HighlightButton(Button btn, bool isSelected)
@@ -156,8 +189,18 @@ public class HubManager : MonoBehaviour
 
     public void StartGame()
     {
+        if (metaUIController != null && !metaUIController.CanDeployCurrentSelection(showWarningIfLocked: true))
+        {
+            return;
+        }
+
+        SaveManager.SetSelectedCharacter(GameSessionData.SelectedCharacter);
+        SaveManager.SetSelectedWeapon(GameSessionData.SelectedWeapon);
+        SaveManager.SetSelectedDarkness(GameSessionData.SelectedDarkness);
+        GameSessionData.HasHubSelection = true;
+
         Time.timeScale = 1f;
-        Debug.Log($"Vào trận sinh tồn: Nhân vật = {GameSessionData.SelectedCharacter}, Vũ khí = {GameSessionData.SelectedWeapon}");
+        Debug.Log($"Vào trận sinh tồn: Nhân vật = {GameSessionData.SelectedCharacter}, Vũ khí = {GameSessionData.SelectedWeapon}, Darkness = {GameSessionData.SelectedDarkness}");
         SceneManager.LoadScene(gamePlaySceneName);
     }
 

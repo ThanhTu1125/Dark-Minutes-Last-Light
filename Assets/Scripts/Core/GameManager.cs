@@ -28,6 +28,7 @@ public class GameManager : MonoBehaviour
     [SerializeField] private BossArenaController bossArenaController;
     [SerializeField] private BossHealthBarUI bossHealthBarUI;
     [SerializeField] private PlayerController playerController;
+    [SerializeField] private MetaProgressionApplier metaProgressionApplier;
 
     [Header("Debug")]
     [SerializeField] private bool enableStateLogs = true;
@@ -354,6 +355,11 @@ public class GameManager : MonoBehaviour
         {
             hudController.ResetHUD();
         }
+
+        if (metaProgressionApplier != null)
+        {
+            metaProgressionApplier.ResetRunStateAndReapply();
+        }
     }
 
     /// <summary>
@@ -462,6 +468,7 @@ public class GameManager : MonoBehaviour
         if (bossHealthBarUI == null) bossHealthBarUI = FindFirstObjectByType<BossHealthBarUI>();
         if (playerController == null) playerController = FindFirstObjectByType<PlayerController>();
         if (weaponController == null) weaponController = FindFirstObjectByType<WeaponController>();
+        if (metaProgressionApplier == null) metaProgressionApplier = MetaProgressionApplier.Instance != null ? MetaProgressionApplier.Instance : FindFirstObjectByType<MetaProgressionApplier>();
     }
 
 #if UNITY_EDITOR

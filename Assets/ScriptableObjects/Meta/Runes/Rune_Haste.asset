@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 257d9788d3147b646a7203b79b8a3ee4, type: 3}
+  m_Name: Rune_Haste
+  m_EditorClassIdentifier: DarkMinutes.Runtime::RuneDataSO
+  runeId: rune_haste
+  displayName: "Ng\u1ECDc T\u1ED1c Chi\u1EBFn"
+  description: "T\u0103ng t\u1ED1c \u0111\u1ED9 di chuy\u1EC3n v\xE0 nh\u1ECBp \u0111\u1ED9
+    x\u1EA3 \u0111\u1EA1n."
+  icon: {fileID: 1221279993433521735, guid: 6f8acf24793602e4eafa2b97ade9e361, type: 3}
+  accentColor: {r: 0.35, g: 0.92, b: 0.72, a: 1}
+  maxLevel: 4
+  baseCost: 55
+  costStep: 35
+  modifiersPerLevel:
+  - statType: 1
+    modType: 200
+    value: 0.06
+  - statType: 3
+    modType: 200
+    value: 0.08

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -16,6 +17,7 @@ public class StageA5IntegrationTests
     private int capturedErrors;
     private string firstCapturedError;
     private bool isLogHookRegistered;
+    private string isolatedSavePath;
 
     [UnitySetUp]
     public IEnumerator SetUp()
@@ -24,6 +26,10 @@ public class StageA5IntegrationTests
         capturedErrors = 0;
         firstCapturedError = null;
         RegisterLogHook();
+
+        isolatedSavePath = Path.Combine(Path.GetTempPath(), $"dm_test_{nameof(StageA5IntegrationTests)}_{Guid.NewGuid():N}.json");
+        SaveManager.UseCustomPathForTesting(isolatedSavePath);
+        GameSessionData.ResetToDefaults();
 
         SceneManager.LoadScene(GameSceneName, LoadSceneMode.Single);
         yield return null;
@@ -40,7 +46,10 @@ public class StageA5IntegrationTests
     {
         Time.timeScale = 1f;
         UnregisterLogHook();
-        GameSessionData.ResetStats();
+        GameSessionData.ResetToDefaults();
+        SaveManager.ResetToDefaultPath();
+        TryDeleteTempFile(isolatedSavePath);
+        TryDeleteTempFile(isolatedSavePath + ".tmp");
 
         CleanupSingletonIfDontDestroyOnLoad(GameManager.Instance);
         CleanupSingletonIfDontDestroyOnLoad(ObjectPoolManager.Instance);
@@ -54,6 +63,7 @@ public class StageA5IntegrationTests
         CleanupSingletonIfDontDestroyOnLoad(ElementalCombatSystem.Instance);
         CleanupSingletonIfDontDestroyOnLoad(SoundManager.Instance);
         CleanupSingletonIfDontDestroyOnLoad(LastLightAtmosphereController.Instance);
+        CleanupSingletonIfDontDestroyOnLoad(MetaProgressionApplier.Instance);
 
         yield return null;
     }
@@ -307,5 +317,13 @@ public class StageA5IntegrationTests
     private void AssertZeroCapturedErrors()
     {
         Assert.AreEqual(0, capturedErrors, $"Phát sinh {capturedErrors} Error/Exception: {firstCapturedError}");
+    }
+
+    private static void TryDeleteTempFile(string path)
+    {
+        if (!string.IsNullOrEmpty(path) && File.Exists(path))
+        {
+            File.Delete(path);
+        }
     }
 }

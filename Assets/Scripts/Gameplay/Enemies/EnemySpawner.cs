@@ -167,6 +167,7 @@ public class EnemySpawner : MonoBehaviour
         currentSpawnInterval = activeStage != null
             ? Mathf.Max(0.1f, activeStage.spawnInterval)
             : CalculateCurrentInterval(survivalTime);
+        currentSpawnInterval = Mathf.Max(0.1f, currentSpawnInterval * MetaProgressionApplier.ActiveDarkness.SpawnIntervalMultiplier);
 
         spawnTimer += Time.deltaTime;
         if (spawnTimer >= currentSpawnInterval)
@@ -529,9 +530,13 @@ public class EnemySpawner : MonoBehaviour
         if (enemyGo == null) return null;
 
         EnemyController ec = enemyGo.GetComponent<EnemyController>();
-        if (ec != null && (Mathf.Abs(hpMultiplier - 1f) > 0.001f || Mathf.Abs(speedMultiplier - 1f) > 0.001f))
+        float darknessHpMult = MetaProgressionApplier.ActiveDarkness.EnemyHpMultiplier;
+        float darknessSpeedMult = MetaProgressionApplier.ActiveDarkness.EnemySpeedMultiplier;
+        float finalHpMult = hpMultiplier * darknessHpMult;
+        float finalSpeedMult = speedMultiplier * darknessSpeedMult;
+        if (ec != null && (Mathf.Abs(finalHpMult - 1f) > 0.001f || Mathf.Abs(finalSpeedMult - 1f) > 0.001f))
         {
-            ec.ApplyWaveMultipliers(hpMultiplier, speedMultiplier);
+            ec.ApplyWaveMultipliers(finalHpMult, finalSpeedMult);
         }
 
         if (!activeEnemies.Contains(enemyGo))

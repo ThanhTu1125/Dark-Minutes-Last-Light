@@ -51,6 +51,12 @@ public class XPRewardHandler : MonoBehaviour
             finalExp *= eliteExpMultiplier;
         }
 
+        float xpMult = MetaProgressionApplier.ActiveDarkness.XpGainMultiplier;
+        if (Mathf.Abs(xpMult - 1f) > 0.001f)
+        {
+            finalExp = Mathf.Max(1, Mathf.RoundToInt(finalExp * xpMult));
+        }
+
         ResolveReferences();
 
         if (dropEssenceOrb && essenceOrbPrefab != null)

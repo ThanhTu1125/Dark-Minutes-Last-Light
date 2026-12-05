@@ -19,6 +19,7 @@ public class GameOverUIController : MonoBehaviour
     [SerializeField] private TextMeshProUGUI defeatLevelText;
     [SerializeField] private Button defeatRetryBtn;
     [SerializeField] private Button defeatHubBtn;
+    [SerializeField] private TextMeshProUGUI defeatRewardText;
 
     [Header("Bảng Chiến Thắng (Victory Panel)")]
     [SerializeField] private GameObject victoryPanel;
@@ -27,6 +28,7 @@ public class GameOverUIController : MonoBehaviour
     [SerializeField] private TextMeshProUGUI victoryLevelText;
     [SerializeField] private Button victoryRetryBtn;
     [SerializeField] private Button victoryHubBtn;
+    [SerializeField] private TextMeshProUGUI victoryRewardText;
 
     [Header("Cài đặt")]
     [SerializeField] private float targetSurvivalSeconds = 1200f; // Fallback khi không có GameTimer
@@ -199,6 +201,7 @@ public class GameOverUIController : MonoBehaviour
 
         float elapsed = GetCurrentSurvivalTime();
         GameSessionData.SurvivalTime = elapsed;
+        RunRewardSummary reward = SettleAndFormatMetaReward(false);
 
         if (defeatTimeText != null)
         {
@@ -214,6 +217,11 @@ public class GameOverUIController : MonoBehaviour
         {
             int lvl = playerStatus != null ? playerStatus.currentLevel : 1;
             defeatLevelText.text = $"CẤP ĐỘ ĐẠT ĐƯỢC: <color=#00EEFF>CẤP {lvl}</color>";
+        }
+
+        if (defeatRewardText != null)
+        {
+            defeatRewardText.text = BuildRewardDisplayString(reward);
         }
 
         if (defeatPanel != null)
@@ -232,6 +240,7 @@ public class GameOverUIController : MonoBehaviour
         float totalTime = gameTimer != null
             ? gameTimer.SurvivalDuration
             : GetCurrentSurvivalTime();
+        RunRewardSummary reward = SettleAndFormatMetaReward(true);
 
         if (victoryTimeText != null)
         {
@@ -247,6 +256,11 @@ public class GameOverUIController : MonoBehaviour
         {
             int lvl = playerStatus != null ? playerStatus.currentLevel : 1;
             victoryLevelText.text = $"CẤP ĐỘ HOÀN THÀNH: <color=#00EEFF>CẤP {lvl}</color>";
+        }
+
+        if (victoryRewardText != null)
+        {
+            victoryRewardText.text = BuildRewardDisplayString(reward);
         }
 
         if (victoryPanel != null)
@@ -288,6 +302,39 @@ public class GameOverUIController : MonoBehaviour
         Time.timeScale = 1f;
         GameSessionData.ResetStats();
         SceneManager.LoadScene("Hub");
+    }
+
+    private RunRewardSummary SettleAndFormatMetaReward(bool isVictory)
+    {
+        if (MetaProgressionApplier.Instance != null)
+        {
+            return MetaProgressionApplier.Instance.EnsureRunSettled(isVictory);
+        }
+
+        return new RunRewardSummary(
+            GameSessionData.LastRunShardsEarned,
+            GameSessionData.LastRunUnlockedDarkness,
+            GameSessionData.LastRunNewHighestDarkness,
+            GameSessionData.SelectedDarkness,
+            isVictory,
+            SaveManager.Current.soulShards
+        );
+    }
+
+    private static string BuildRewardDisplayString(RunRewardSummary reward)
+    {
+        string baseLine = $"NHẬN THƯỞNG: <color=#BB88FF>+{reward.ShardsEarned} SOUL SHARDS</color>  |  DARKNESS {reward.DarknessCleared}";
+        if (reward.UnlockedNewDarkness)
+        {
+            return $"{baseLine}\n<color=#FFD700>★ ĐÃ MỞ KHÓA DARKNESS {reward.NewHighestDarkness}! ★</color>";
+        }
+        return baseLine;
+    }
+
+    public void SetRewardTexts(TextMeshProUGUI defeatReward, TextMeshProUGUI victoryReward)
+    {
+        defeatRewardText = defeatReward;
+        victoryRewardText = victoryReward;
     }
 
     public void SetComponents(

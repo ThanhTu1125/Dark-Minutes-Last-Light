@@ -180,8 +180,8 @@ public class BossPhaseManager : MonoBehaviour
         float minDist = cfg != null ? Mathf.Max(2f, cfg.minSpawnDistanceFromPlayer) : 6.0f;
         float maxDist = cfg != null ? Mathf.Min(cfg.maxSpawnDistanceFromPlayer, arenaRadius - 1.5f) : Mathf.Min(7.5f, arenaRadius - 1.5f);
         if (maxDist < minDist) maxDist = minDist;
-        float hpMult = cfg != null ? cfg.bossHpMultiplier : 1f;
-        float speedMult = cfg != null ? cfg.bossSpeedMultiplier : 1f;
+        float hpMult = (cfg != null ? cfg.bossHpMultiplier : 1f) * MetaProgressionApplier.ActiveDarkness.EnemyHpMultiplier;
+        float speedMult = (cfg != null ? cfg.bossSpeedMultiplier : 1f) * MetaProgressionApplier.ActiveDarkness.EnemySpeedMultiplier;
         float clearBuffer = cfg != null ? cfg.clearOutsideBuffer : 4.0f;
 
         Vector2 center = playerTransform.position;
