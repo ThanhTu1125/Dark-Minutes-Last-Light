@@ -55,6 +55,7 @@ public class HubMetaUIController : MonoBehaviour
 
     public MetaProgressionCatalogSO Catalog => catalog;
     public GameObject RunesOverlayPanel => runesOverlayPanel;
+    public int RuneSlotCount => runeSlots != null ? runeSlots.Count : 0;
 
     private void Awake()
     {
@@ -172,6 +173,22 @@ public class HubMetaUIController : MonoBehaviour
         return false;
     }
 
+    private static string GetCharacterDisplayName(CharacterType type)
+    {
+        return type == CharacterType.Female ? "Elena" : "Aiden";
+    }
+
+    private static string GetWeaponDisplayName(WeaponType type)
+    {
+        return (int)type switch
+        {
+            0 => "Kiếm Ánh Sáng",
+            1 => "Rìu Huyết Thần",
+            2 => "Trượng Ma Năng",
+            _ => type.ToString()
+        };
+    }
+
     public void OnUnlockCharacterClicked()
     {
         CharacterType target = GameSessionData.SelectedCharacter;
@@ -180,7 +197,7 @@ public class HubMetaUIController : MonoBehaviour
         if (SaveManager.TryUnlockCharacter(target, cost))
         {
             SaveManager.SetSelectedCharacter(target);
-            SetStatusMessage($"Đã mở khóa chiến binh {target}!", new Color(0.35f, 1f, 0.55f, 1f));
+            SetStatusMessage($"Đã mở khóa chiến binh {GetCharacterDisplayName(target)}!", new Color(0.35f, 1f, 0.55f, 1f));
         }
         else
         {
@@ -198,7 +215,7 @@ public class HubMetaUIController : MonoBehaviour
         if (SaveManager.TryUnlockWeapon(target, cost))
         {
             SaveManager.SetSelectedWeapon(target);
-            SetStatusMessage($"Đã mở khóa vũ khí {target}!", new Color(0.35f, 1f, 0.55f, 1f));
+            SetStatusMessage($"Đã mở khóa vũ khí {GetWeaponDisplayName(target)}!", new Color(0.35f, 1f, 0.55f, 1f));
         }
         else
         {

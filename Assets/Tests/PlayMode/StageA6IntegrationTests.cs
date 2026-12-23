@@ -191,6 +191,7 @@ public class StageA6IntegrationTests
         Assert.IsNotNull(metaUI.Catalog, "HubMetaUIController chưa được gắn MetaCatalog_Alpha.");
         Assert.IsNotNull(metaUI.RunesOverlayPanel, "Thiếu RunesOverlay_Panel trong Hub.unity.");
         Assert.IsFalse(metaUI.RunesOverlayPanel.activeSelf, "RunesOverlay_Panel phải ẩn mặc định khi mở Hub.");
+        Assert.GreaterOrEqual(metaUI.RuneSlotCount, 6, "Hub.unity chưa có đủ 6 ô Ngọc (RuneSlots). Hãy chạy lại menu Dark Minutes/Alpha Setup/Stage A6.");
 
         AssertZeroCapturedErrors();
     }

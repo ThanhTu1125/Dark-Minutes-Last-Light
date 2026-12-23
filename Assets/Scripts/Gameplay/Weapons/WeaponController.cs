@@ -552,7 +552,27 @@ public class WeaponController : MonoBehaviour
             proj = bulletGo.AddComponent<Projectile>();
         }
 
-        proj.spinInFlight = currentWeaponData.spinBullet;
+        WeaponData legacyVisual = currentWeaponData != null ? GetLegacyVisualConfig(currentWeaponData.weaponType) : null;
+        bool hasCustomBulletSprite = currentWeaponData != null && currentWeaponData.bulletSprite != null;
+        SpriteRenderer bulletSr = bulletGo.GetComponent<SpriteRenderer>();
+        if (bulletSr != null && currentWeaponData != null)
+        {
+            Sprite targetBulletSprite = hasCustomBulletSprite
+                ? currentWeaponData.bulletSprite
+                : (legacyVisual != null ? legacyVisual.bulletSprite : null);
+            Color targetBulletColor = hasCustomBulletSprite
+                ? currentWeaponData.bulletColor
+                : (legacyVisual != null ? legacyVisual.bulletColor : currentWeaponData.bulletColor);
+
+            if (targetBulletSprite != null)
+            {
+                bulletSr.sprite = targetBulletSprite;
+            }
+            bulletSr.color = targetBulletColor;
+        }
+
+        proj.spinInFlight = currentWeaponData != null &&
+            (currentWeaponData.spinBullet || (!hasCustomBulletSprite && legacyVisual != null && legacyVisual.spinBullet));
         proj.Initialize(
             direction,
             dmg,
@@ -668,23 +688,47 @@ public class WeaponController : MonoBehaviour
         return null;
     }
 
+    private WeaponData GetLegacyVisualConfig(WeaponType type)
+    {
+        return (int)type switch
+        {
+            0 => bladeConfig,
+            1 => axeConfig,
+            2 => staffConfig,
+            _ => bladeConfig
+        };
+    }
+
     private void ApplyCurrentWeaponVisuals()
     {
         if (currentWeaponData == null) return;
 
-        if (weaponSpriteRenderer != null)
+        WeaponData legacyVisual = GetLegacyVisualConfig(currentWeaponData.weaponType);
+        bool hasCustomWeaponSprite = currentWeaponData.weaponSprite != null;
+        Sprite targetSprite = hasCustomWeaponSprite
+            ? currentWeaponData.weaponSprite
+            : (legacyVisual != null ? legacyVisual.weaponSprite : null);
+
+        if (weaponSpriteRenderer != null && targetSprite != null)
         {
-            if (currentWeaponData.weaponSprite != null)
-            {
-                weaponSpriteRenderer.sprite = currentWeaponData.weaponSprite;
-                weaponSpriteRenderer.enabled = true;
-            }
+            weaponSpriteRenderer.sprite = targetSprite;
+            weaponSpriteRenderer.enabled = true;
         }
 
         if (weaponHolder != null)
         {
-            weaponHolder.localPosition = currentWeaponData.weaponOffset;
-            initialHolderLocalPos = currentWeaponData.weaponOffset;
+            Vector3 targetOffset = hasCustomWeaponSprite
+                ? currentWeaponData.weaponOffset
+                : (legacyVisual != null ? legacyVisual.weaponOffset : currentWeaponData.weaponOffset);
+            Vector3 targetScale = hasCustomWeaponSprite
+                ? currentWeaponData.weaponScale
+                : (legacyVisual != null && legacyVisual.weaponScale.sqrMagnitude > 0.0001f
+                    ? legacyVisual.weaponScale
+                    : currentWeaponData.weaponScale);
+
+            weaponHolder.localPosition = targetOffset;
+            initialHolderLocalPos = targetOffset;
+            weaponHolder.localScale = targetScale;
         }
     }
 

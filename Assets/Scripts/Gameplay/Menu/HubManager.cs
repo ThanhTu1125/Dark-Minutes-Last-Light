@@ -89,9 +89,9 @@ public class HubManager : MonoBehaviour
             if (characterDescText != null)
             {
                 characterDescText.text = "<b>Nhà thám hiểm kiên cường của tổ chức A.R.K.</b>\n" +
-                                         "• Chỉ số cơ bản: Máu 100 | Năng lượng 100 | Tốc độ 10\n" +
-                                         "• Kỹ năng Dash: Lướt nhanh với thời gian bất tử (i-frame)\n" +
-                                         "• Sở trường: Cận chiến linh hoạt, thích nghi môi trường khắc nghiệt.";
+                                         "• Chỉ số cơ bản: 3 Tim tối đa | Tốc độ: 3.8\n" +
+                                         "• Kỹ năng Dash (Space): Lướt nhanh có bất tử (i-frame)\n" +
+                                         "• Sở trường: Cân bằng, dễ kiểm soát nhịp bắn và nạp đạn.";
             }
 
             HighlightButton(maleButton, true);
@@ -103,9 +103,9 @@ public class HubManager : MonoBehaviour
             if (characterDescText != null)
             {
                 characterDescText.text = "<b>Đặc vụ bóng đêm tinh nhuệ của biệt đội A.R.K.</b>\n" +
-                                         "• Chỉ số cơ bản: Máu 90 | Năng lượng 120 | Tốc độ 11\n" +
-                                         "• Kỹ năng Dash: Tốc độ lướt cực cao, hồi năng lượng nhanh hơn\n" +
-                                         "• Sở trường: Thao túng vũ khí ma năng và thả diều quái vật.";
+                                         "• Chỉ số cơ bản: 3 Tim tối đa | Tốc độ: 3.8\n" +
+                                         "• Kỹ năng Dash (Space): Lướt nhanh có bất tử (i-frame)\n" +
+                                         "• Sở trường: Cơ động thả diều quái vật (mở khóa bằng Soul Shards).";
             }
 
             HighlightButton(maleButton, false);
@@ -134,11 +134,11 @@ public class HubManager : MonoBehaviour
                 if (weaponNameText != null) weaponNameText.text = "KIẾM ÁNH SÁNG (ECLIPSE BLADE)";
                 if (weaponStatsText != null)
                 {
-                    weaponStatsText.text = "<b>Loại vũ khí:</b> Cận chiến nhanh & Cân bằng\n" +
-                                           "• <b>Sát thương:</b> 25 HP / đòn\n" +
-                                           "• <b>Tốc độ chém:</b> 0.35s (Nhanh)\n" +
-                                           "• <b>Phạm vi:</b> Hình cung 120° phía trước\n" +
-                                           "• <b>Đặc tính:</b> Đòn chém xuyên qua 2 quái vật cùng lúc. Dễ sử dụng, thích hợp cho người chơi mới làm quen nhịp độ.";
+                    weaponStatsText.text = "<b>Loại vũ khí:</b> Tia kiếm năng lượng cân bằng (1 tia)\n" +
+                                           "• <b>Sát thương:</b> 10 / tia | <b>Tốc độ bắn:</b> 0.35s\n" +
+                                           "• <b>Băng đạn:</b> 12 | <b>Nạp đạn:</b> 1.35s\n" +
+                                           "• <b>Tầm bắn:</b> 14 | <b>Đẩy lùi:</b> 4\n" +
+                                           "• <b>Đặc tính:</b> Cân bằng, dễ kiểm soát nhịp bắn và làm quen cơ chế nạp đạn (R).";
                 }
                 HighlightButton(weapon1Button, true);
                 break;
@@ -148,11 +148,11 @@ public class HubManager : MonoBehaviour
                 if (weaponNameText != null) weaponNameText.text = "RÌU HUYẾT THẦN (CRIMSON CLEAVER)";
                 if (weaponStatsText != null)
                 {
-                    weaponStatsText.text = "<b>Loại vũ khí:</b> Trọng kích & Càn quét đám đông\n" +
-                                           "• <b>Sát thương:</b> 55 HP / đòn (Cực lớn)\n" +
-                                           "• <b>Tốc độ chém:</b> 0.85s (Chậm)\n" +
-                                           "• <b>Phạm vi:</b> Vòng quét rộng 180° xung quanh\n" +
-                                           "• <b>Đặc tính:</b> Lực hất lùi (Knockback) cực mạnh, làm choáng nhẹ kẻ thù. Rất uy lực khi bị bầy quái vật vây hãm.";
+                    weaponStatsText.text = "<b>Loại vũ khí:</b> Phóng chùm 5 lưỡi rìu rẽ quạt (28°)\n" +
+                                           "• <b>Sát thương:</b> 8 × 5 tia | <b>Tốc độ bắn:</b> 0.70s\n" +
+                                           "• <b>Băng đạn:</b> 6 | <b>Nạp đạn:</b> 1.70s\n" +
+                                           "• <b>Tầm bắn:</b> 8 (Gần) | <b>Đẩy lùi:</b> 6 (Mạnh)\n" +
+                                           "• <b>Đặc tính:</b> Phóng chùm lưỡi rìu xoay hất lùi đám đông khi bị quái vây sát.";
                 }
                 HighlightButton(weapon2Button, true);
                 break;
@@ -162,11 +162,11 @@ public class HubManager : MonoBehaviour
                 if (weaponNameText != null) weaponNameText.text = "TRƯỢNG MA NĂNG (VOID SCEPTER)";
                 if (weaponStatsText != null)
                 {
-                    weaponStatsText.text = "<b>Loại vũ khí:</b> Phép thuật tầm xa & Thả diều (Kite)\n" +
-                                           "• <b>Sát thương:</b> 35 HP / tia ma năng\n" +
-                                           "• <b>Tốc độ bắn:</b> 0.60s (Trung bình)\n" +
-                                           "• <b>Phạm vi:</b> Rất xa (Toàn màn hình)\n" +
-                                           "• <b>Đặc tính:</b> Bắn ra tia năng lượng hắc ám tự động tìm đến mục tiêu gần nhất. Giúp giữ khoảng cách an toàn tuyệt đối.";
+                    weaponStatsText.text = "<b>Loại vũ khí:</b> Tia ma năng xuyên phá & nảy mục tiêu\n" +
+                                           "• <b>Sát thương:</b> 20 / tia | <b>Tốc độ bắn:</b> 0.55s\n" +
+                                           "• <b>Băng đạn:</b> 10 | <b>Nạp đạn:</b> 1.50s\n" +
+                                           "• <b>Tầm bắn:</b> 20 (Xa) | <b>Xuyên:</b> 3 | <b>Nảy:</b> 1\n" +
+                                           "• <b>Đặc tính:</b> Bắn tia năng lượng tầm xa xuyên 3 quái và tự nảy thêm 1 mục tiêu.";
                 }
                 HighlightButton(weapon3Button, true);
                 break;

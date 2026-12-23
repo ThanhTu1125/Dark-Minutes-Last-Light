@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using TMPro;
 using UnityEditor;
+using UnityEditor.Events;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -11,6 +12,7 @@ using UnityEngine.UI;
 
 public static class AlphaA6Setup
 {
+    private const string MainMenuScenePath = "Assets/Scenes/MainMenu.unity";
     private const string GameScenePath = "Assets/Scenes/GameScene.unity";
     private const string HubScenePath = "Assets/Scenes/Hub.unity";
 
@@ -39,19 +41,25 @@ public static class AlphaA6Setup
         EnsureFolderExists(MetaSOFolder);
         EnsureFolderExists(RunesSOFolder);
 
-        // 1. Tạo / cập nhật 6 RuneDataSO, DarknessConfig_Alpha & MetaCatalog_Alpha
+        // 1. Tạo / cập nhật 6 RuneDataSO, DarknessConfig_Alpha & MetaCatalog_Alpha và lưu ngay trước khi mở Scene khác
         MetaProgressionCatalogSO catalog = CreateOrUpdateMetaCatalog();
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        catalog = AssetDatabase.LoadAssetAtPath<MetaProgressionCatalogSO>(MetaCatalogPath);
 
-        // 2. Thiết lập GameScene.unity & lưu lại
+        // 2. Thiết lập MainMenu.unity (Play/Characters/Upgrades -> Hub, Quit -> QuitGame)
+        bool mainMenuOk = SetupMainMenuScene();
+
+        // 3. Thiết lập GameScene.unity & lưu lại
         bool gameSceneOk = SetupGameScene(catalog);
 
-        // 3. Thiết lập Hub.unity & lưu lại
-        bool hubSceneOk = SetupHubScene(catalog);
+        // 4. Thiết lập Hub.unity (đủ 6 ô Ngọc) & lưu lại
+        bool hubSceneOk = SetupHubScene(catalog, out int createdRuneSlots);
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
-        // 4. Mở lại Scene ban đầu
+        // 5. Mở lại Scene ban đầu
         if (!string.IsNullOrEmpty(originalScenePath) && File.Exists(originalScenePath))
         {
             if (SceneManager.GetActiveScene().path != originalScenePath)
@@ -62,7 +70,7 @@ public static class AlphaA6Setup
 
         Debug.Log(
             $"[AlphaA6Setup] Hoàn tất Chặng A6: Đã tạo 6 Ngọc (Runes), DarknessConfig_Alpha (0-15), MetaCatalog_Alpha; " +
-            $"cấu hình GameScene={(gameSceneOk ? "OK" : "SKIP")}, Hub={(hubSceneOk ? "OK" : "SKIP")} và đã lưu cả 2 Scene."
+            $"cấu hình MainMenu={(mainMenuOk ? "OK" : "SKIP")}, GameScene={(gameSceneOk ? "OK" : "SKIP")}, Hub={(hubSceneOk ? "OK" : "SKIP")}, RuneSlots={createdRuneSlots} và đã lưu các Scene."
         );
     }
 
@@ -341,12 +349,96 @@ public static class AlphaA6Setup
         return rewardGo.GetComponent<TextMeshProUGUI>();
     }
 
-    private static bool SetupHubScene(MetaProgressionCatalogSO catalog)
+    private static bool SetupMainMenuScene()
     {
+        if (!File.Exists(MainMenuScenePath))
+        {
+            Debug.LogWarning($"[AlphaA6Setup] Không tìm thấy '{MainMenuScenePath}'.");
+            return false;
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(MainMenuScenePath, OpenSceneMode.Single);
+        MainMenu mainMenu = UnityEngine.Object.FindFirstObjectByType<MainMenu>(FindObjectsInactive.Include);
+        if (mainMenu == null)
+        {
+            Debug.LogWarning("[AlphaA6Setup] Không tìm thấy component MainMenu trong MainMenu.unity.");
+            return false;
+        }
+
+        SerializedObject so = new SerializedObject(mainMenu);
+        SerializedProperty gameSceneProp = so.FindProperty("gameSceneName");
+        if (gameSceneProp != null)
+        {
+            gameSceneProp.stringValue = "Hub";
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        WirePersistentButtonClick("PlayButton", mainMenu.PlayGame);
+        WirePersistentButtonClick("CharactersButton", mainMenu.PlayGame);
+        WirePersistentButtonClick("UpgradesButton", mainMenu.PlayGame);
+        WirePersistentButtonClick("QuitButton", mainMenu.QuitGame);
+
+        EditorUtility.SetDirty(mainMenu);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        return true;
+    }
+
+    private static void WirePersistentButtonClick(string buttonName, UnityEngine.Events.UnityAction action)
+    {
+        Button[] buttons = UnityEngine.Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            Button btn = buttons[i];
+            if (btn == null || btn.gameObject.name != buttonName) continue;
+
+            for (int listenerIndex = btn.onClick.GetPersistentEventCount() - 1; listenerIndex >= 0; listenerIndex--)
+            {
+                UnityEventTools.RemovePersistentListener(btn.onClick, listenerIndex);
+            }
+
+            UnityEventTools.AddPersistentListener(btn.onClick, action);
+            EditorUtility.SetDirty(btn);
+            return;
+        }
+
+        Debug.LogWarning($"[AlphaA6Setup] Không tìm thấy nút '{buttonName}' trong MainMenu.unity.");
+    }
+
+    private static bool SetupHubScene(MetaProgressionCatalogSO catalog, out int createdRuneSlots)
+    {
+        createdRuneSlots = 0;
+
         if (!File.Exists(HubScenePath))
         {
             Debug.LogWarning($"[AlphaA6Setup] Không tìm thấy '{HubScenePath}'.");
             return false;
+        }
+
+        if (catalog == null)
+        {
+            catalog = AssetDatabase.LoadAssetAtPath<MetaProgressionCatalogSO>(MetaCatalogPath);
+        }
+
+        if (catalog != null && (catalog.runes == null || catalog.runes.Count == 0))
+        {
+            string[] runeGuids = AssetDatabase.FindAssets("t:RuneDataSO", new[] { RunesSOFolder });
+            List<RuneDataSO> fallbackRunes = new List<RuneDataSO>();
+            for (int i = 0; i < runeGuids.Length; i++)
+            {
+                string runePath = AssetDatabase.GUIDToAssetPath(runeGuids[i]);
+                RuneDataSO rune = AssetDatabase.LoadAssetAtPath<RuneDataSO>(runePath);
+                if (rune != null)
+                {
+                    fallbackRunes.Add(rune);
+                }
+            }
+            if (fallbackRunes.Count > 0)
+            {
+                catalog.runes = fallbackRunes;
+                EditorUtility.SetDirty(catalog);
+                AssetDatabase.SaveAssets();
+            }
         }
 
         Scene scene = EditorSceneManager.OpenScene(HubScenePath, OpenSceneMode.Single);
@@ -501,6 +593,8 @@ public static class AlphaA6Setup
                 upgradeButtonText = upgTmp
             });
         }
+
+        createdRuneSlots = slotViews.Count;
 
         Button refundBtn = CreateButton("RefundRunesBtn", runesCard.transform, "HOÀN TRẢ NGỌC (100%)", new Vector2(-190f, -325f), new Vector2(320f, 52f), sharedFont, new Color(0.52f, 0.25f, 0.18f, 1f));
         Button closeBtn = CreateButton("CloseRunesBtn", runesCard.transform, "ĐÓNG", new Vector2(190f, -325f), new Vector2(240f, 52f), sharedFont, new Color(0.26f, 0.28f, 0.36f, 1f));
